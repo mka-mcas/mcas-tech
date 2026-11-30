@@ -33,7 +33,8 @@ export default function HubFindingsPage() {
   const [code, setCode] = useState("");
   const [findings, setFindings] = useState<Findings | null>(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);\n  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
 
   async function loadFindings(accessCode: string, mode: "open" | "refresh") {
@@ -63,7 +64,9 @@ export default function HubFindingsPage() {
     await loadFindings(code, "open");
   }
 
-  const totalTopics = useMemo(() => findings ? findings.expertise.length + findings.interests.length : 0, [findings]);\n  const leadingInterest = findings?.interests[0];\n  const leadingExpertise = findings?.expertise[0];
+  const totalTopics = useMemo(() => findings ? findings.expertise.length + findings.interests.length : 0, [findings]);
+  const leadingInterest = findings?.interests[0];
+  const leadingExpertise = findings?.expertise[0];
 
   return (
     <main className="min-h-screen bg-[#070b12] px-4 pb-24 pt-28 text-slate-100 sm:px-6">
