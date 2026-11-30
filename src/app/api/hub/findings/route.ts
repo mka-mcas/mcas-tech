@@ -25,5 +25,5 @@ export async function POST(request: Request) {
     rows.forEach(row => (row[key] ?? []).forEach((value: string) => counts.set(value, (counts.get(value) ?? 0) + 1)));
     return [...counts.entries()].filter(([, count]) => count >= 5).sort((a,b)=>b[1]-a[1]).map(([label,count])=>({label,count}));
   };
-  return NextResponse.json({ findings: { total: rows.length, expertise: tally("expertise"), interests: tally("research_interests") } }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  return NextResponse.json({ findings: { total: rows.length, expertise: tally("expertise"), interests: tally("research_interests"), generatedAt: new Date().toISOString() } }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate", Pragma: "no-cache", Expires: "0", Vary: "Authorization" } });
 }
