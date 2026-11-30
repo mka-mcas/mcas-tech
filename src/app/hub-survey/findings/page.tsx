@@ -1,160 +1,97 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import {
+  ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar,
+  XAxis, YAxis, CartesianGrid
+} from "recharts";
 
 type Item = { label: string; count: number };
 type Findings = { total: number; expertise: Item[]; interests: Item[]; generatedAt: string };
 
-const sections = [
-  { id: "overview", label: "Overview" },
-  { id: "capabilities", label: "Our capabilities" },
-  { id: "interests", label: "Research interests" },
-  { id: "reflection", label: "Looking ahead" },
+const tabs = [
+  { id: "overview", label: "Intelligence overview", code: "01" },
+  { id: "capabilities", label: "Capability landscape", code: "02" },
+  { id: "interests", label: "Research radar", code: "03" },
+  { id: "outlook", label: "Strategic outlook", code: "04" },
 ];
+const palette = ["#22d3ee", "#818cf8", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#38bdf8", "#fb923c"];
 
-function Distribution({ items, total, emptyLabel }: { items: Item[]; total: number; emptyLabel: string }) {
-  const max = Math.max(1, ...items.map((item) => item.count));
-  if (!items.length) return <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">{emptyLabel}</p>;
-  return <div className="space-y-5">{items.map((item) => (
-    <div key={item.label}>
-      <div className="mb-2 flex items-start justify-between gap-4 text-sm">
-        <span className="leading-5 text-slate-200">{item.label}</span>
-        <span className="shrink-0 font-mono text-sky-300">{item.count} <span className="text-slate-500">/ {total}</span></span>
-      </div>
-      <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
-        <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-sky-400" style={{ width: `${(item.count / max) * 100}%` }} />
-      </div>
-      <p className="mt-1 text-right text-xs text-slate-500">{Math.round((item.count / total) * 100)}% of respondents</p>
-    </div>
-  ))}</div>;
+function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`rounded-2xl border border-cyan-300/15 bg-slate-900/75 shadow-[0_0_35px_rgba(8,145,178,0.06)] ${className}`}>{children}</div>;
 }
-
+function SectionHeading({ eyebrow, title, note }: { eyebrow: string; title: string; note: string }) {
+  return <div className="mb-6"><p className="font-mono text-[11px] uppercase tracking-[.24em] text-cyan-300">{eyebrow}</p><h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">{title}</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">{note}</p></div>;
+}
+function Donut({ items, total, label }: { items: Item[]; total: number; label: string }) {
+  const sum = items.reduce((n, x) => n + x.count, 0);
+  if (!items.length) return <div className="grid min-h-64 place-items-center text-sm text-slate-500">No categories currently meet the reporting threshold.</div>;
+  return <div className="grid items-center gap-6 md:grid-cols-[minmax(220px,.9fr)_1.1fr]">
+    <div className="relative h-64">
+      <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={items} dataKey="count" nameKey="label" innerRadius="63%" outerRadius="88%" paddingAngle={3} stroke="none">{items.map((x,i)=><Cell key={x.label} fill={palette[i % palette.length]} />)}</Pie><Tooltip contentStyle={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 12, color: "#e2e8f0" }} formatter={(v) => [`${v} selections`, "Count"]} /></PieChart></ResponsiveContainer>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><span className="font-mono text-4xl font-bold text-white">{sum}</span><span className="mt-1 text-[10px] uppercase tracking-[.2em] text-slate-400">total selections</span></div>
+    </div>
+    <div className="space-y-3">{items.map((item,i)=><div key={item.label} className="flex items-start gap-3"><span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-sm" style={{background:palette[i % palette.length]}}/><div className="min-w-0 flex-1"><div className="flex justify-between gap-3 text-sm"><span className="leading-5 text-slate-200">{item.label}</span><strong className="font-mono text-cyan-200">{item.count}</strong></div><div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full" style={{width:`${sum ? item.count / sum * 100 : 0}%`,background:palette[i % palette.length]}}/></div><p className="mt-1 text-right text-[11px] text-slate-500">{sum ? Math.round(item.count / sum * 100) : 0}% of {label.toLowerCase()} selections</p></div></div>)}</div>
+    <p className="md:col-span-2 text-xs leading-5 text-slate-500">Share of recorded selections, not share of respondents. Participants could select more than one category; percentages therefore do not represent mutually exclusive groups.</p>
+  </div>;
+}
+function SignalBars({ items, total }: { items: Item[]; total: number }) {
+  if (!items.length) return <p className="py-12 text-center text-sm text-slate-500">No categories currently meet the reporting threshold.</p>;
+  return <div className="h-[360px] w-full"><ResponsiveContainer width="100%" height="100%"><BarChart data={items} layout="vertical" margin={{top:8,right:28,left:12,bottom:8}}><CartesianGrid stroke="#1e293b" horizontal={false}/><XAxis type="number" allowDecimals={false} tick={{fill:"#94a3b8",fontSize:11}} axisLine={false} tickLine={false}/><YAxis type="category" dataKey="label" width={190} tick={{fill:"#cbd5e1",fontSize:11}} axisLine={false} tickLine={false}/><Tooltip cursor={{fill:"#164e63",opacity:.2}} contentStyle={{background:"#0f172a",border:"1px solid #334155",borderRadius:12}} formatter={(v)=>[`${v} of ${total} respondents`,"Selected"]}/><Bar dataKey="count" fill="#22d3ee" radius={[0,8,8,0]} maxBarSize={24}/></BarChart></ResponsiveContainer></div>;
+}
 export default function HubFindingsPage() {
-  const [code, setCode] = useState("");
-  const [findings, setFindings] = useState<Findings | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [activeSection, setActiveSection] = useState("overview");
+  const [code,setCode]=useState("");
+  const [findings,setFindings]=useState<Findings|null>(null);
+  const [error,setError]=useState("");
+  const [loading,setLoading]=useState(false);
+  const [refreshing,setRefreshing]=useState(false);
+  const [activeTab,setActiveTab]=useState("overview");
 
-  async function loadFindings(accessCode: string, mode: "open" | "refresh") {
-    if (mode === "open") setLoading(true);
-    else setRefreshing(true);
+  async function loadFindings(accessCode:string,mode:"open"|"refresh") {
+    if(mode==="open") setLoading(true); else setRefreshing(true);
     setError("");
     try {
-      const response = await fetch("/api/hub/findings", {
-        method: "POST",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
-        body: JSON.stringify({ code: accessCode }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Unable to load HUB Findings.");
+      const response=await fetch("/api/hub/findings",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Cache-Control":"no-cache"},body:JSON.stringify({code:accessCode})});
+      const result=await response.json();
+      if(!response.ok) throw new Error(result.error||"Unable to load HUB Findings.");
       setFindings(result.findings);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load findings.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    } catch(err) { setError(err instanceof Error?err.message:"Unable to load findings."); }
+    finally { setLoading(false);setRefreshing(false); }
   }
+  async function unlock(event:FormEvent<HTMLFormElement>) { event.preventDefault();await loadFindings(code,"open"); }
+  const leadingExpertise=findings?.expertise[0];
+  const leadingInterest=findings?.interests[0];
+  const totalExpertise=useMemo(()=>findings?.expertise.reduce((n,x)=>n+x.count,0)??0,[findings]);
+  const totalInterests=useMemo(()=>findings?.interests.reduce((n,x)=>n+x.count,0)??0,[findings]);
+  const timestamp=findings?new Date(findings.generatedAt).toLocaleString("en-MY",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kuala_Lumpur"}):"";
 
-  async function unlock(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await loadFindings(code, "open");
-  }
+  return <main className="relative min-h-screen overflow-hidden bg-[#050914] px-4 pb-24 pt-24 text-slate-100 sm:px-6">
+    <div className="pointer-events-none absolute -top-40 right-[-8rem] h-[32rem] w-[32rem] rounded-full border border-cyan-400/10 shadow-[0_0_100px_rgba(6,182,212,.08)]"/><div className="pointer-events-none absolute left-[-12rem] top-[45rem] h-[28rem] w-[28rem] rounded-full border border-indigo-400/10"/>
+    <div className="relative mx-auto max-w-7xl">
+      <header className="relative overflow-hidden rounded-[2rem] border border-cyan-300/20 bg-[radial-gradient(ellipse_at_78%_10%,rgba(8,145,178,.22),transparent_38%),linear-gradient(135deg,#0c1728,#080d19_65%,#10152b)] p-6 sm:p-10">
+        <div className="absolute right-8 top-8 hidden h-40 w-40 rounded-full border border-cyan-300/20 sm:block"><div className="absolute inset-4 rounded-full border border-indigo-300/20"/><div className="absolute inset-10 rounded-full border border-cyan-300/30"/><span className="absolute left-1/2 top-[-4px] h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_18px_#22d3ee]"/></div>
+        <p className="font-mono text-[11px] uppercase tracking-[.28em] text-cyan-300">MIROS HUB CENTRE / INTELLIGENCE SYSTEM</p><h1 className="mt-4 text-4xl font-black tracking-tight text-white sm:text-5xl">HUB <span className="text-cyan-300">Findings</span></h1>
+        <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">A live, evidence-led view of our collective capabilities, research interests and opportunities for the Centre.</p>
+        <div className="mt-6 flex flex-wrap gap-2 text-[10px] font-mono uppercase tracking-wider text-slate-300"><span className="rounded-full border border-cyan-300/20 bg-cyan-300/5 px-3 py-2">● Evidence-led</span><span className="rounded-full border border-indigo-300/20 bg-indigo-300/5 px-3 py-2">◈ Collective intelligence</span><span className="rounded-full border border-emerald-300/20 bg-emerald-300/5 px-3 py-2">↗ Future-facing</span></div>
+      </header>
 
-  const totalTopics = useMemo(() => findings ? findings.expertise.length + findings.interests.length : 0, [findings]);
-  const leadingInterest = findings?.interests[0];
-  const leadingExpertise = findings?.expertise[0];
+      {!findings&&<section className="mt-8 grid gap-6 md:grid-cols-[1.1fr_.9fr]"><Panel className="p-7 sm:p-9"><p className="font-mono text-xs uppercase tracking-[.2em] text-cyan-300">Collective intelligence</p><h2 className="mt-3 text-2xl font-bold text-white">See the Centre from a new perspective.</h2><p className="mt-3 max-w-xl text-sm leading-7 text-slate-400">Explore the aggregated staff capability survey. This dashboard is designed to reveal patterns, support constructive discussion and help identify practical opportunities — without exposing individual submissions.</p><div className="mt-7 grid grid-cols-2 gap-3">{["Participation pulse","Capability landscape","Research radar","Strategic outlook"].map((x,i)=><div key={x} className="rounded-xl border border-slate-700/70 bg-slate-950/60 p-4"><p className="font-mono text-xs text-cyan-300">0{i+1}</p><p className="mt-2 text-sm text-slate-200">{x}</p></div>)}</div></Panel><form onSubmit={unlock} className="self-center rounded-2xl border border-cyan-300/20 bg-slate-900/90 p-7"><p className="font-mono text-xs uppercase tracking-[.2em] text-slate-500">Restricted shared view</p><h2 className="mt-2 text-xl font-bold text-white">Unlock the intelligence</h2><label className="mb-2 mt-6 block text-sm text-slate-300" htmlFor="findings-code">HUB Findings access code</label><input id="findings-code" type="password" autoComplete="current-password" value={code} onChange={e=>setCode(e.target.value)} required className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none focus:border-cyan-400"/>{error&&<p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}<button disabled={loading} className="mt-4 w-full rounded-xl bg-cyan-300 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-200 disabled:opacity-50">{loading?"Connecting…":"Enter dashboard →"}</button><p className="mt-4 text-xs leading-5 text-slate-500">Aggregated patterns only. Individual submissions and verbatim answers are not displayed.</p></form></section>}
 
-  return (
-    <main className="min-h-screen bg-[#070b12] px-4 pb-24 pt-28 text-slate-100 sm:px-6">
-      <div className="mx-auto max-w-6xl">
-        <header className="relative overflow-hidden rounded-3xl border border-slate-800 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-cyan-950/70 via-slate-900 to-[#0b111b] p-6 sm:p-10">
-          <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full border border-cyan-400/10" />
-          <div className="absolute -right-5 -top-9 h-44 w-44 rounded-full border border-cyan-400/10" />
-          <p className="font-mono text-xs uppercase tracking-[0.25em] text-cyan-300">HUB CENTRE · COLLECTIVE INTELLIGENCE</p>
-          <h1 className="mt-4 max-w-3xl text-4xl font-black tracking-tight text-white sm:text-5xl">HUB Findings</h1>
-          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">Understanding our collective capabilities, research interests and the questions that may shape our next chapter.</p>
-          <div className="mt-7 flex flex-wrap gap-2 text-xs text-slate-400">
-            <span className="rounded-full border border-slate-700 bg-slate-950/40 px-3 py-1.5">Evidence first</span>
-            <span className="rounded-full border border-slate-700 bg-slate-950/40 px-3 py-1.5">Collective reflection</span>
-            <span className="rounded-full border border-slate-700 bg-slate-950/40 px-3 py-1.5">Future readiness</span>
-          </div>
-        </header>
+      {findings&&<><div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3"><p className="text-xs text-slate-400">DATA SNAPSHOT <span className="ml-2 font-mono text-slate-200">{timestamp} MYT</span></p><button type="button" onClick={()=>loadFindings(code,"refresh")} disabled={refreshing} className="rounded-lg border border-cyan-300/30 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-300/10 disabled:opacity-50">{refreshing?"Updating…":"↻ Refresh data"}</button></div>
+        {error&&<p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+        <nav aria-label="HUB Findings dashboard tabs" className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-2 lg:grid-cols-4">{tabs.map(tab=><button key={tab.id} type="button" onClick={()=>setActiveTab(tab.id)} aria-pressed={activeTab===tab.id} className={`rounded-xl px-3 py-3 text-left transition sm:px-4 ${activeTab===tab.id?"bg-cyan-300 text-slate-950 shadow-[0_0_24px_rgba(34,211,238,.18)]":"text-slate-300 hover:bg-slate-800"}`}><span className={`block font-mono text-[10px] ${activeTab===tab.id?"text-slate-700":"text-cyan-300"}`}>{tab.code} / HUB INTEL</span><span className="mt-1 block text-xs font-bold sm:text-sm">{tab.label}</span></button>)}</nav>
 
-        {!findings && (
-          <section className="mt-8 grid gap-6 md:grid-cols-[1.1fr_.9fr]">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 sm:p-8">
-              <p className="text-sm font-semibold text-cyan-300">A shared picture of our team</p>
-              <h2 className="mt-2 text-2xl font-bold text-white">Start with what we know.</h2>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">Explore aggregated patterns from the staff capability survey. The purpose is to understand the collective picture, recognise areas of strength and open a constructive conversation about what comes next.</p>
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-slate-950/70 p-4"><p className="text-2xl font-bold text-white">01</p><p className="mt-1 text-sm text-slate-300">What we bring</p></div>
-                <div className="rounded-xl bg-slate-950/70 p-4"><p className="text-2xl font-bold text-white">02</p><p className="mt-1 text-sm text-slate-300">What interests us</p></div>
-                <div className="rounded-xl bg-slate-950/70 p-4"><p className="text-2xl font-bold text-white">03</p><p className="mt-1 text-sm text-slate-300">What we may be missing</p></div>
-                <div className="rounded-xl bg-slate-950/70 p-4"><p className="text-2xl font-bold text-white">04</p><p className="mt-1 text-sm text-slate-300">What we could create</p></div>
-              </div>
-            </div>
-            <form onSubmit={unlock} className="self-center rounded-2xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8">
-              <p className="font-mono text-xs uppercase tracking-widest text-slate-500">Shared access</p>
-              <h2 className="mt-2 text-xl font-bold text-white">Open the findings</h2>
-              <label className="mb-2 mt-6 block text-sm font-semibold text-slate-200" htmlFor="findings-code">HUB Findings access code</label>
-              <input id="findings-code" type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} required className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" />
-              {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
-              <button disabled={loading} className="mt-4 w-full rounded-xl bg-cyan-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-50">{loading ? "Opening findings…" : "Explore HUB Findings"}</button>
-              <p className="mt-4 text-xs leading-5 text-slate-500">This shared view contains aggregated patterns only. Individual submissions and verbatim answers are not displayed.</p>
-            </form>
-          </section>
-        )}
+        {activeTab==="overview"&&<section className="pt-8"><SectionHeading eyebrow="01 / Situation report" title="The collective intelligence snapshot" note="A high-level view of participation and the strongest signals currently visible in the survey."/><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Panel className="p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Responses received</p><p className="mt-3 text-5xl font-black text-white">{findings.total}<span className="ml-2 text-lg font-medium text-cyan-300">/ team</span></p><p className="mt-2 text-xs text-slate-500">Participation snapshot</p></Panel><Panel className="p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Visible expertise themes</p><p className="mt-3 text-5xl font-black text-cyan-300">{findings.expertise.length}</p><p className="mt-2 text-xs text-slate-500">Categories meeting threshold</p></Panel><Panel className="p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Visible interest themes</p><p className="mt-3 text-5xl font-black text-indigo-300">{findings.interests.length}</p><p className="mt-2 text-xs text-slate-500">Categories meeting threshold</p></Panel><Panel className="p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Recorded selections</p><p className="mt-3 text-5xl font-black text-emerald-300">{totalExpertise+totalInterests}</p><p className="mt-2 text-xs text-slate-500">Across the two displayed dimensions</p></Panel></div>
+          <div className="mt-5 grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Panel className="p-6"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">Signal strength / expertise</p><h3 className="mb-4 mt-2 text-lg font-bold text-white">Leading capability signals</h3><SignalBars items={findings.expertise.slice(0,5)} total={findings.total}/></Panel><Panel className="p-6"><p className="font-mono text-xs uppercase tracking-widest text-indigo-300">Signal strength / interests</p><h3 className="mt-2 text-lg font-bold text-white">Leading research direction</h3>{leadingInterest?<><p className="mt-8 text-2xl font-bold leading-snug text-white">{leadingInterest.label}</p><p className="mt-4 font-mono text-4xl text-indigo-300">{leadingInterest.count}<span className="ml-2 text-sm text-slate-500">of {findings.total} respondents</span></p><div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-300" style={{width:`${leadingInterest.count/findings.total*100}%`}}/></div><p className="mt-2 text-xs text-slate-500">{Math.round(leadingInterest.count/findings.total*100)}% of respondents selected this visible theme</p></>:<p className="mt-8 text-sm text-slate-500">No visible theme yet.</p>}<div className="mt-8 rounded-xl border border-indigo-300/15 bg-indigo-300/5 p-4 text-xs leading-5 text-slate-400">These are descriptive survey signals, not a score of staff performance or Centre effectiveness.</div></Panel></div>
+        </section>}
 
-        {findings && (
-          <>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-              <p className="text-xs text-slate-400">Latest data retrieval: <span className="font-mono text-slate-200">{new Date(findings.generatedAt).toLocaleString("en-MY", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kuala_Lumpur" })} MYT</span></p>
-              <button type="button" onClick={() => loadFindings(code, "refresh")} disabled={refreshing} className="rounded-lg border border-cyan-400/40 px-3 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-400/10 disabled:opacity-50">{refreshing ? "Refreshing…" : "↻ Refresh findings"}</button>
-            </div>
-            {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
-            <nav aria-label="Findings sections" className="sticky top-16 z-20 mt-4 flex gap-2 overflow-x-auto rounded-2xl border border-slate-800 bg-[#0b111b]/95 p-2 backdrop-blur">
-              {sections.map((section) => <a key={section.id} href={`#${section.id}`} onClick={() => setActiveSection(section.id)} className={`shrink-0 rounded-xl px-4 py-2.5 text-sm transition ${activeSection === section.id ? "bg-cyan-400 font-semibold text-slate-950" : "text-slate-300 hover:bg-slate-800"}`}>{section.label}</a>)}
-            </nav>
+        {activeTab==="capabilities"&&<section className="pt-8"><SectionHeading eyebrow="02 / People & capability" title="Capability landscape" note="Explore the expertise respondents reported. Counts show how many people selected each theme; multiple selections are permitted."/><div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Panel className="p-6"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">Capability distribution</p><h3 className="mb-4 mt-2 text-lg font-bold text-white">Expertise by reported theme</h3><SignalBars items={findings.expertise} total={findings.total}/></Panel><Panel className="p-6"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">Capability mix</p><h3 className="mt-2 text-lg font-bold text-white">Share of expertise selections</h3><Donut items={findings.expertise} total={findings.total} label="expertise"/></Panel></div><p className="mt-4 rounded-xl border border-amber-300/15 bg-amber-300/5 p-4 text-xs leading-5 text-amber-100/80">Interpretation note: reported expertise does not measure proficiency, years of experience or current workload. Categories with fewer than five selections are withheld to protect confidentiality.</p></section>}
 
-            <section id="overview" className="scroll-mt-36 pt-8">
-              <div className="mb-4"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">01 · The collective picture</p><h2 className="mt-2 text-2xl font-bold text-white">A starting point for understanding ourselves</h2></div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6"><p className="text-sm text-slate-400">Responses received</p><p className="mt-2 text-4xl font-black text-white">{findings.total}</p><p className="mt-2 text-xs text-slate-500">Participation count, not a performance measure.</p></div>
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6"><p className="text-sm text-slate-400">Expertise themes shown</p><p className="mt-2 text-4xl font-black text-white">{findings.expertise.length}</p><p className="mt-2 text-xs text-slate-500">Themes meeting the confidentiality threshold.</p></div>
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6"><p className="text-sm text-slate-400">Interest themes shown</p><p className="mt-2 text-4xl font-black text-white">{findings.interests.length}</p><p className="mt-2 text-xs text-slate-500">Themes meeting the confidentiality threshold.</p></div>
-              </div>
-              {findings.total < 5 && <div className="mt-5 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-5 text-sm leading-6 text-amber-100">The response count is currently below the minimum threshold for displaying topic distributions. This protects confidentiality where groups are small. The aggregate charts will appear when at least five responses have been received.</div>}
-            </section>
+        {activeTab==="interests"&&<section className="pt-8"><SectionHeading eyebrow="03 / Research direction" title="Research radar" note="A visual map of the research themes attracting interest across respondents. Use this as a starting point for discussion and collaboration."/><Panel className="p-6 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-xs uppercase tracking-widest text-indigo-300">Interest constellation</p><h3 className="mt-2 text-xl font-bold text-white">Where curiosity is gathering</h3></div><span className="rounded-full border border-indigo-300/20 bg-indigo-300/5 px-3 py-1.5 text-xs text-indigo-200">{findings.interests.length} visible themes</span></div><div className="mt-5"><Donut items={findings.interests} total={findings.total} label="research interest"/></div></Panel><div className="mt-5 grid gap-3 sm:grid-cols-2">{findings.interests.slice(0,4).map((item,i)=><Panel key={item.label} className="flex items-center gap-4 p-5"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl font-mono text-sm font-bold" style={{background:`${palette[i%palette.length]}18`,color:palette[i%palette.length]}}>0{i+1}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">{item.label}</p><p className="mt-1 text-xs text-slate-500">{item.count} respondents selected this theme</p></div><span className="font-mono text-xl text-cyan-200">{Math.round(item.count/findings.total*100)}%</span></Panel>)}</div><p className="mt-4 text-xs leading-5 text-slate-500">Percentages refer to respondents selecting each theme. As respondents may choose multiple interests, percentages can add up to more than 100%.</p></section>}
 
-            {findings.total >= 5 && <>
-              <section id="capabilities" className="scroll-mt-36 pt-12">
-                <div className="mb-5"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">02 · Our people</p><h2 className="mt-2 text-2xl font-bold text-white">Collective capabilities</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">A view of expertise reported through the survey. Counts indicate how many respondents selected each theme; respondents may select more than one.</p></div>
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8"><Distribution items={findings.expertise} total={findings.total} emptyLabel="No expertise category currently meets the reporting threshold." /></div>
-              </section>
-              <section id="interests" className="scroll-mt-36 pt-12">
-                <div className="mb-5"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">03 · Our direction</p><h2 className="mt-2 text-2xl font-bold text-white">Research interests</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">The topics attracting research interest across the team. This is an indication of reported interest, not a measure of current institutional capability.</p></div>
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8"><Distribution items={findings.interests} total={findings.total} emptyLabel="No research-interest category currently meets the reporting threshold." /></div>
-              </section>
-            </>}
-
-            <section id="reflection" className="scroll-mt-36 pt-12">
-              <div className="mb-5"><p className="font-mono text-xs uppercase tracking-widest text-violet-300">04 · Evidence-led interpretation</p><h2 className="mt-2 text-2xl font-bold text-white">Looking beyond the survey</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">A transparent interpretation of the aggregate patterns currently visible. These observations are descriptive and exploratory; they are not a formal assessment of the Centre.</p></div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5"><p className="font-mono text-xs text-violet-300">01 · REPORTED CAPABILITY</p><h3 className="mt-3 text-lg font-bold text-white">What capability is visible?</h3><p className="mt-2 text-sm leading-6 text-slate-300">{leadingExpertise ? <><strong>{leadingExpertise.label}</strong> is the expertise theme currently meeting the reporting threshold, selected by {leadingExpertise.count} of {findings.total} respondents ({Math.round(leadingExpertise.count / findings.total * 100)}%). This indicates a reported capability worth exploring further; it does not establish proficiency levels or the distribution of that skill across the whole Centre.</> : "No expertise theme currently meets the reporting threshold, so the shared view cannot yet identify a leading capability."}</p></article>
-                <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5"><p className="font-mono text-xs text-violet-300">02 · RESEARCH DIRECTION</p><h3 className="mt-3 text-lg font-bold text-white">What attracts research interest?</h3><p className="mt-2 text-sm leading-6 text-slate-300">{leadingInterest ? <><strong>{leadingInterest.label}</strong> is currently the most frequently reported interest ({leadingInterest.count} of {findings.total} respondents, {Math.round(leadingInterest.count / findings.total * 100)}%). Other visible themes may indicate complementary areas for discussion, but the aggregate data do not show whether the same individuals selected them.</> : "No research-interest theme currently meets the reporting threshold."}</p></article>
-                <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5"><p className="font-mono text-xs text-violet-300">03 · POSSIBLE OPPORTUNITY</p><h3 className="mt-3 text-lg font-bold text-white">Where could we explore further?</h3><p className="mt-2 text-sm leading-6 text-slate-300">{findings.interests.length ? <>The visible interests provide starting points for facilitated programme design. For example, the Centre could explore how <strong>{findings.interests.slice(0, 2).map(item => item.label.toLowerCase()).join(" and ")}</strong> might be connected through a joint study, assessment framework or evidence product. This is a proposal for discussion, not evidence that these topics already form one programme.</> : "More responses are needed before the shared view can identify research-interest themes."}</p></article>
-                <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5"><p className="font-mono text-xs text-violet-300">04 · EVIDENCE LIMITATION</p><h3 className="mt-3 text-lg font-bold text-white">What cannot we conclude yet?</h3><p className="mt-2 text-sm leading-6 text-slate-300">There are {findings.total} responses at this snapshot. The results do not establish the capabilities of non-respondents, identify institutional gaps, measure expertise depth, or demonstrate individual overlap between research themes. Categories with fewer than five selections are withheld for confidentiality.</p></article>
-              </div>
-              <div className="mt-6 rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-6"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">Questions for the Centre</p><h3 className="mt-2 text-xl font-bold text-white">Turn the patterns into a useful conversation</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300"><li>Which visible expertise can be mobilised into a shared research or evidence product?</li><li>Which research interests could be combined into a practical pilot without assuming that the same respondents selected them?</li><li>What data, facilities, partnerships and methods would be needed to develop these ideas?</li><li>Which road-user groups or emerging mobility challenges should be deliberately considered when shaping the Centre's next programme?</li></ul><p className="mt-4 text-xs leading-5 text-slate-400">Interpretation method: simple counts and proportions from the currently reported aggregate categories. No AI-generated claims, individual profiling or inferred skills are used.</p></div>
-            </section>
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-6"><p className="text-xs text-slate-500">Aggregated survey findings · Small-group categories are suppressed to protect confidentiality.</p><button onClick={() => { setFindings(null); setCode(""); }} className="text-sm text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-white">Close findings</button></div>
-          </>
-        )}
-      </div>
-    </main>
-  );
+        {activeTab==="outlook"&&<section className="pt-8"><SectionHeading eyebrow="04 / Foresight & discussion" title="Strategic outlook" note="What the visible signals may suggest for the Centre — with a clear boundary between survey evidence and ideas for discussion."/><div className="grid gap-4 md:grid-cols-2"><Panel className="p-6"><p className="font-mono text-xs text-cyan-300">01 / CAPABILITY SIGNAL</p><h3 className="mt-3 text-lg font-bold text-white">What can we build on?</h3><p className="mt-3 text-sm leading-7 text-slate-300">{leadingExpertise?<><strong>{leadingExpertise.label}</strong> is the most frequently selected visible expertise theme ({leadingExpertise.count} of {findings.total}). It may be a useful starting point for identifying staff contributions to shared evidence products or technical work.</>:"No expertise theme currently meets the reporting threshold."}</p></Panel><Panel className="p-6"><p className="font-mono text-xs text-indigo-300">02 / RESEARCH SIGNAL</p><h3 className="mt-3 text-lg font-bold text-white">Where is interest gathering?</h3><p className="mt-3 text-sm leading-7 text-slate-300">{leadingInterest?<><strong>{leadingInterest.label}</strong> currently has the highest visible interest count ({leadingInterest.count} of {findings.total}). This could inform a conversation about a focused pilot, evidence synthesis or collaborative study.</>:"No research-interest theme currently meets the reporting threshold."}</p></Panel><Panel className="p-6"><p className="font-mono text-xs text-emerald-300">03 / OPPORTUNITY TO EXPLORE</p><h3 className="mt-3 text-lg font-bold text-white">From themes to programmes</h3><p className="mt-3 text-sm leading-7 text-slate-300">{findings.interests.length>=2?<>The two leading visible interests — <strong>{findings.interests.slice(0,2).map(x=>x.label.toLowerCase()).join(" and ")}</strong> — may offer a basis for exploring a joint research question or practical pilot. The survey does not establish that these interests belong to the same individuals.</>:"As more responses are received, the Centre can revisit whether visible interests offer a basis for collaboration."}</p></Panel><Panel className="p-6"><p className="font-mono text-xs text-amber-300">04 / EVIDENCE BOUNDARY</p><h3 className="mt-3 text-lg font-bold text-white">What should we not assume?</h3><p className="mt-3 text-sm leading-7 text-slate-300">This snapshot contains {findings.total} responses. It does not represent non-respondents, measure expertise depth, establish institutional gaps or show overlap between individual respondents' selections. Small categories are suppressed.</p></Panel></div><Panel className="mt-5 p-6 sm:p-8"><p className="font-mono text-xs uppercase tracking-widest text-cyan-300">Centre conversation / next moves</p><h3 className="mt-2 text-xl font-bold text-white">Questions worth putting on the table</h3><div className="mt-5 grid gap-4 sm:grid-cols-2">{["Which reported capabilities can be mobilised into a shared research or evidence product?","Which interests could be translated into a small, achievable pilot?","What data, facilities, methods and partnerships would be needed?","Which road-user groups and emerging mobility challenges should shape our future research agenda?"].map((q,i)=><div key={q} className="flex gap-3 rounded-xl border border-slate-700/70 bg-slate-950/40 p-4"><span className="font-mono text-sm text-cyan-300">0{i+1}</span><p className="text-sm leading-6 text-slate-300">{q}</p></div>)}</div><p className="mt-6 border-t border-slate-800 pt-4 text-xs leading-5 text-slate-500">Method: descriptive counts and proportions from aggregate survey categories. No AI-generated claims, individual profiling or inferred skills. The interpretation is exploratory and is not a formal assessment of the Centre.</p></Panel></section>}
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-6"><p className="text-xs text-slate-500">HUB CENTRE / Aggregated survey intelligence / Confidentiality threshold: n ≥ 5</p><button onClick={()=>{setFindings(null);setCode("");setActiveTab("overview");}} className="text-sm text-slate-400 underline underline-offset-4 hover:text-white">Lock dashboard</button></div>
+      </>}
+    </div>
+  </main>;
 }
