@@ -163,7 +163,8 @@ export default function HUBResearchCompassPage() {
     if (!user || !proposalId) { setMessage("Save your concept note first, then record the self-assessment."); return; }
     setBusy(true);
     const unanswered = mandatoryChecks.length - Object.keys(checks).length;
-    const status = completion >= 80 && unanswered === 0 ? "ready_for_human_review" : "needs_revision";
+    const strategicUnanswered = strategicCriteria.length - Object.keys(strategicChecks).length;
+    const status = completion >= 80 && unanswered === 0 && strategicUnanswered === 0 && strategicCompletion >= 75 ? "ready_for_human_review" : "needs_revision";
     const { error } = await getSupabaseClient().from("hub_rc_assessments").insert({
       proposal_id: proposalId, owner_id: user.id,
       strategic_assessment: { kitara_relationship: proposal.kitara_relationship, outside_kitara_rationale: outsideReason, strategic_justification: proposal.strategic_justification, criteria: strategicChecks, completed: Object.keys(strategicChecks).length, met: strategicScore, total: strategicCriteria.length, completion_percentage: strategicCompletion, note: "Self-reported by researcher; not an automated policy-alignment determination. Verify against the current authoritative guiding documents." },
