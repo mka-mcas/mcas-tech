@@ -1,0 +1,245 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { useAuth } from "@/lib/hooks/useAuth";
+
+type RefDoc = {
+  id: string; title: string; issuing_body: string | null; document_type: string;
+  version_label: string | null; publication_year: number | null; source_url: string | null;
+  storage_path: string | null; is_core: boolean; verification_status: string; description: string | null;
+};
+type Proposal = {
+  id: string; title: string; research_problem: string | null; rationale: string | null;
+  objectives: string[]; research_questions: string[]; kitara_relationship: string | null;
+  strategic_justification: string | null; design_type: string | null; methodology: string | null;
+  sampling: string | null; instruments: string | null; analysis_plan: string | null;
+  ethics: string | null; outputs: string[]; timeline: string[]; budget_justification: string | null;
+  risks: string | null; status: string;
+};
+
+const emptyProposal = {
+  title: "", research_problem: "", rationale: "", objectives: [""], research_questions: [""],
+  kitara_relationship: "", strategic_justification: "", design_type: "", methodology: "",
+  sampling: "", instruments: "", analysis_plan: "", ethics: "", outputs: [""], timeline: [""],
+  budget_justification: "", risks: "", status: "draft",
+};
+
+const mandatoryChecks = [
+  { id: "problem", label: "The road safety problem is clearly defined and supported by evidence.", group: "Research rationale" },
+  { id: "gap", label: "A specific knowledge, practice or policy gap is identified.", group: "Research rationale" },
+  { id: "objectives", label: "Each objective is specific, answerable and linked to the problem.", group: "Research design" },
+  { id: "method", label: "The research design and methods can answer the research questions.", group: "Research design" },
+  { id: "sample", label: "Sampling and sample size are justified for the chosen design.", group: "Research design" },
+  { id: "measure", label: "Instruments, measures or data sources are appropriate and sufficiently described.", group: "Research design" },
+  { id: "analysis", label: "The proposed analysis is aligned with the objectives and type of data.", group: "Research design" },
+  { id: "ethics", label: "Ethical considerations, consent and data governance are addressed.", group: "Research integrity" },
+  { id: "impact", label: "Expected outputs and their potential use are clearly explained.", group: "Value and feasibility" },
+  { id: "delivery", label: "The timeline, resources, budget and risks are realistic.", group: "Value and feasibility" },
+];
+
+const defencePrompts = [
+  "What specific road safety problem will this research help MIROS understand or address?",
+  "What is genuinely new in this proposal compared with existing research or practice?",
+  "Which evidence supports the existence and significance of the problem?",
+  "How do the objectives, research questions, methods and analysis fit together?",
+  "Why is the proposed sample, instrument or data source appropriate?",
+  "What are the main methodological limitations, biases or implementation risks?",
+  "How will the findings be translated into a practical solution, policy input or programme improvement?",
+  "How does the proposal contribute to KITARA, or what is the justification if it does not?",
+  "What can realistically be delivered within the proposed duration and budget?",
+  "What preliminary evidence, partnerships or access arrangements demonstrate feasibility?",
+];
+
+const categories = [
+  ["policy", "Policy / strategic"],
+  ["technical", "Technical / regulatory"],
+  ["scientific", "Scientific evidence"],
+  ["methodological", "Methodological"],
+  ["project_specific", "Project-specific"],
+] as const;
+
+export default function HUBResearchCompassPage() {
+  const { user, loading: authLoading } = useAuth();
+  const [tab, setTab] = useState("workspace");
+  const [refs, setRefs] = useState<RefDoc[]>([]);
+  const [proposal, setProposal] = useState<any>(emptyProposal);
+  const [proposalId, setProposalId] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [uploadType, setUploadType] = useState("scientific");
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const supabase = useMemo(() => getSupabaseClient(), []);
+  const score = Object.values(checks).filter(Boolean).length;
+  const completion = Math.round((score / mandatoryChecks.length) * 100);
+
+  useEffect(() => {
+    if (user) loadReferences();
+  }, [user]);
+
+  async function loadReferences() {
+    const { data, error } = await supabase.from("hub_rc_documents").select("*").order("is_core", { ascending: false }).order("title");
+    if (error) setMessage("Unable to load the reference library: " + error.message);
+    else setRefs((data || []) as RefDoc[]);
+  }
+
+  function update(field: string, value: any) {
+    setProposal((p: any) => ({ ...p, [field]: value }));
+    setSaved(false);
+  }
+
+  function updateList(field: string, index: number, value: string) {
+    const next = [...(proposal[field] || [""])];
+    next[index] = value;
+    update(field, next);
+  }
+
+  function addListItem(field: string) {
+    update(field, [...(proposal[field] || []), ""]);
+  }
+
+  async function saveProposal() {
+    if (!user) return;
+    if (!proposal.title.trim()) { setMessage("Please enter a working title before saving."); return; }
+    setBusy(true); setMessage("");
+    const payload = { ...proposal, owner_id: user.id, objectives: proposal.objectives.filter(Boolean), research_questions: proposal.research_questions.filter(Boolean), outputs: proposal.outputs.filter(Boolean), timeline: proposal.timeline.filter(Boolean), updated_at: new Date().toISOString() };
+    const result = proposalId
+      ? await supabase.from("hub_rc_proposals").update(payload).eq("id", proposalId).select("id").single()
+      : await supabase.from("hub_rc_proposals").insert(payload).select("id").single();
+    if (result.error) setMessage("Save failed: " + result.error.message);
+    else { setProposalId(result.data.id); setSaved(true); setMessage("Your concept note has been saved to your private workspace."); }
+    setBusy(false);
+  }
+
+  async function loadMyProposal() {
+    if (!user) return;
+    setBusy(true);
+    const { data, error } = await supabase.from("hub_rc_proposals").select("*").eq("owner_id", user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) setMessage("Unable to load your proposal: " + error.message);
+    else if (data) { setProposal({ ...emptyProposal, ...data }); setProposalId(data.id); setSaved(true); setMessage("Latest saved concept note loaded."); }
+    else setMessage("No saved concept note found. Start a new one below.");
+    setBusy(false);
+  }
+
+  async function uploadReference() {
+    if (!user || !uploadFile || !uploadTitle.trim()) { setMessage("Provide a document title and select a PDF or Word file."); return; }
+    if (uploadFile.size > 20 * 1024 * 1024) { setMessage("File exceeds the 20 MB limit."); return; }
+    setUploading(true); setMessage("");
+    const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = user.id + "/" + Date.now() + "-" + safeName;
+    const { error: storageError } = await supabase.storage.from("hub-research-compass").upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
+    if (storageError) { setMessage("Upload failed: " + storageError.message); setUploading(false); return; }
+    const { error } = await supabase.from("hub_rc_documents").insert({
+      title: uploadTitle.trim(), document_type: uploadType, storage_path: path,
+      is_core: false, verification_status: "pending", uploaded_by: user.id,
+      description: "User-uploaded supplementary reference. Verify source, edition and relevance before relying on it.",
+    });
+    if (error) setMessage("File uploaded but its catalogue record could not be saved: " + error.message);
+    else { setMessage("Reference uploaded to your private library. It is marked pending verification."); setUploadTitle(""); setUploadFile(null); await loadReferences(); }
+    setUploading(false);
+  }
+
+  async function saveSelfAssessment() {
+    if (!user || !proposalId) { setMessage("Save your concept note first, then record the self-assessment."); return; }
+    setBusy(true);
+    const unanswered = mandatoryChecks.length - Object.keys(checks).length;
+    const status = completion >= 80 && unanswered === 0 ? "ready_for_human_review" : "needs_revision";
+    const { error } = await supabase.from("hub_rc_assessments").insert({
+      proposal_id: proposalId, owner_id: user.id,
+      strategic_assessment: { kitara_relationship: proposal.kitara_relationship, strategic_justification: proposal.strategic_justification, note: "Self-reported by researcher; not an automated policy-alignment determination." },
+      scientific_assessment: { checks, completed: Object.keys(checks).length, passed: score, total: mandatoryChecks.length, completion_percentage: completion },
+      feasibility_assessment: { budget_justification: proposal.budget_justification, timeline: proposal.timeline, risks: proposal.risks },
+      defence_questions: defencePrompts, overall_status: status,
+    });
+    setMessage(error ? "Assessment could not be saved: " + error.message : "Self-assessment saved. This is a preparation aid, not an approval or scientific review decision.");
+    setBusy(false);
+  }
+
+  if (authLoading) return <main className="min-h-screen bg-[#07111f] text-slate-100 p-10">Loading HUB Research Compass…</main>;
+  if (!user) return <main className="min-h-screen bg-[#07111f] text-slate-100 px-6 py-24"><div className="mx-auto max-w-xl rounded-3xl border border-slate-700 bg-slate-900 p-8"><p className="text-xs font-bold uppercase tracking-[.25em] text-cyan-300">MIROS · HUB Centre</p><h1 className="mt-3 text-3xl font-bold">HUB Research Compass</h1><p className="mt-3 text-slate-300">Sign in through the existing MCAS portal to access your private proposal workspace and reference uploads.</p><a className="mt-6 inline-block rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950" href="/auth/login">Sign in to continue</a></div></main>;
+
+  return (
+    <main className="min-h-screen bg-[#07111f] px-4 pb-20 pt-28 text-slate-100 md:px-8">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-8 flex flex-col justify-between gap-5 border-b border-slate-800 pb-7 md:flex-row md:items-end">
+          <div><p className="text-xs font-bold uppercase tracking-[.28em] text-cyan-300">MIROS · Human Factors and Road User Behavioural Centre</p><h1 className="mt-3 text-3xl font-black tracking-tight md:text-5xl">HUB Research <span className="text-cyan-300">Compass</span></h1><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">A guided workspace to develop, check and prepare research proposals for strategic relevance, scientific rigour and practical impact.</p></div>
+          <div className="rounded-2xl border border-cyan-900 bg-cyan-950/30 px-5 py-4"><p className="text-xs uppercase tracking-widest text-cyan-200">Guiding principle</p><p className="mt-1 text-sm font-semibold">Strategic alignment. Scientific rigour. Research impact.</p></div>
+        </header>
+
+        <nav className="mb-7 flex flex-wrap gap-2">
+          {[["workspace","01 · Proposal workspace"],["compass","02 · Strategic compass"],["quality","03 · Quality check"],["references","04 · Reference library"],["defence","05 · Defence coach"]].map(([id,label]) => <button key={id} onClick={() => setTab(id)} className={`rounded-xl border px-4 py-2.5 text-xs font-bold transition ${tab===id ? "border-cyan-300 bg-cyan-300 text-slate-950" : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"}`}>{label}</button>)}
+        </nav>
+
+        {message && <div role="status" className="mb-5 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200">{message}</div>}
+
+        {tab === "workspace" && <section className="grid gap-6 lg:grid-cols-[1.5fr_.8fr]">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 md:p-7">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs uppercase tracking-widest text-cyan-300">Concept note builder</p><h2 className="mt-1 text-2xl font-bold">Develop your proposal</h2></div><button onClick={loadMyProposal} disabled={busy} className="rounded-lg border border-slate-600 px-3 py-2 text-xs">Load latest saved</button></div>
+            <div className="space-y-5">
+              <Field label="Working research title" value={proposal.title} onChange={(v:string)=>update("title",v)} placeholder="Enter a clear, focused research title" />
+              <Field label="Problem statement" value={proposal.research_problem} onChange={(v:string)=>update("research_problem",v)} area hint="What is happening, who is affected, and why does it matter?" />
+              <Field label="Research rationale and evidence gap" value={proposal.rationale} onChange={(v:string)=>update("rationale",v)} area hint="What is already known, what remains unknown, and why is this study necessary?" />
+              <ListField label="Research objectives" values={proposal.objectives} onChange={(i:number,v:string)=>updateList("objectives",i,v)} add={()=>addListItem("objectives")} />
+              <ListField label="Research questions / hypotheses" values={proposal.research_questions} onChange={(i:number,v:string)=>updateList("research_questions",i,v)} add={()=>addListItem("research_questions")} />
+              <Field label="Proposed research design" value={proposal.design_type} onChange={(v:string)=>update("design_type",v)} placeholder="e.g. cross-sectional, experimental, mixed-methods, modelling" />
+              <Field label="Methodology and procedures" value={proposal.methodology} onChange={(v:string)=>update("methodology",v)} area />
+              <Field label="Sampling and sample size justification" value={proposal.sampling} onChange={(v:string)=>update("sampling",v)} area />
+              <Field label="Instruments, measures or data sources" value={proposal.instruments} onChange={(v:string)=>update("instruments",v)} area />
+              <Field label="Data analysis plan" value={proposal.analysis_plan} onChange={(v:string)=>update("analysis_plan",v)} area />
+              <Field label="Ethics, consent and data governance" value={proposal.ethics} onChange={(v:string)=>update("ethics",v)} area />
+              <Field label="Expected outputs and intended use" value={(proposal.outputs||[]).join("\n")} onChange={(v:string)=>update("outputs",v.split("\n"))} area hint="One output per line: report, dataset, instrument, intervention, policy input, publication, etc." />
+              <Field label="Timeline / milestones" value={(proposal.timeline||[]).join("\n")} onChange={(v:string)=>update("timeline",v.split("\n"))} area hint="One milestone per line." />
+              <Field label="Budget justification" value={proposal.budget_justification} onChange={(v:string)=>update("budget_justification",v)} area />
+              <Field label="Risks, constraints and mitigation" value={proposal.risks} onChange={(v:string)=>update("risks",v)} area />
+              <button onClick={saveProposal} disabled={busy} className="rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950 disabled:opacity-50">{busy ? "Saving…" : saved ? "Update saved concept note" : "Save concept note"}</button>
+              {saved && <span className="ml-3 text-xs text-emerald-300">Saved in your private workspace</span>}
+            </div>
+          </div>
+          <aside className="space-y-4">
+            <Panel title="Before you submit"><p className="text-sm leading-6 text-slate-300">A strong proposal connects a meaningful problem to answerable questions, appropriate methods, feasible delivery and useful outputs. Complete each section with evidence rather than relying on broad claims.</p></Panel>
+            <Panel title="Strategic alignment"><p className="text-sm text-slate-300">Use the Strategic Compass tab to explain how the study contributes to KITARA or provide a reasoned justification for research outside the flagship.</p></Panel>
+            <Panel title="Important"><p className="text-sm leading-6 text-amber-200">This MVP is a researcher self-preparation tool. It does not approve proposals, replace RMC forms or substitute for expert scientific review.</p></Panel>
+          </aside>
+        </section>}
+
+        {tab === "compass" && <section className="grid gap-6 lg:grid-cols-[1fr_.8fr]">
+          <Panel title="Strategic alignment statement"><p className="mb-4 text-sm text-slate-300">KITARA is the default strategic reference for HUB research. A proposal may sit outside KITARA where there is a clear and defensible national, institutional, scientific or emerging-risk rationale.</p>
+            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400">How does this proposal relate to KITARA?</label><select value={proposal.kitara_relationship||""} onChange={e=>update("kitara_relationship",e.target.value)} className="mb-4 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm"><option value="">Select relationship</option><option value="direct">Directly contributes to KITARA</option><option value="supporting">Provides evidence, tools or evaluation supporting KITARA</option><option value="indirect">Indirectly supports KITARA objectives</option><option value="outside">Outside KITARA – justification required</option></select>
+            <Field label="Explain the strategic contribution" value={proposal.strategic_justification} onChange={(v:string)=>update("strategic_justification",v)} area hint="Identify the community, road safety issue, intended programme outcome or strategic need. Avoid simply repeating the word KITARA." />
+            <button onClick={saveProposal} disabled={busy} className="mt-4 rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950">Save strategic statement</button>
+          </Panel>
+          <Panel title="Mandatory strategic foundation"><p className="mb-3 text-sm text-slate-300">These references are required for proposal alignment checks. The document itself and its exact provisions must be verified before formal assessment.</p><div className="space-y-3">{refs.filter(r=>r.is_core).map(r=><div key={r.id} className="rounded-xl border border-slate-700 p-3"><p className="text-sm font-semibold">{r.title}</p><p className="mt-1 text-xs text-slate-400">{r.issuing_body} · {r.version_label||"Version to verify"}</p><span className={`mt-2 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${r.verification_status==="verified"?"bg-emerald-950 text-emerald-300":"bg-amber-950 text-amber-200"}`}>{r.verification_status==="verified"?"Verified source":"Verification / file required"}</span></div>)}</div></Panel>
+        </section>}
+
+        {tab === "quality" && <section className="grid gap-6 lg:grid-cols-[1fr_300px]">
+          <Panel title="Research quality self-check"><p className="mb-5 text-sm text-slate-300">Mark each item only when your concept note contains sufficient explanation or supporting evidence. This is a reflective checklist, not a validated psychometric scale or automatic quality score.</p><div className="space-y-4">{["Research rationale","Research design","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
+          <Panel title="Your self-check"><div className="text-5xl font-black text-cyan-300">{score}<span className="text-xl text-slate-500">/{mandatoryChecks.length}</span></div><p className="mt-2 text-sm text-slate-300">{completion}% of checklist items marked complete</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700"><div className="h-full bg-cyan-300" style={{width:completion+"%"}}/></div><p className="mt-4 text-xs leading-5 text-slate-400">A checked item is a researcher declaration, not independently verified evidence. Review the quality of the justification, not merely whether a box is ticked.</p><button onClick={saveSelfAssessment} disabled={busy||!proposalId} className="mt-5 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">Save self-assessment</button>{!proposalId&&<p className="mt-2 text-xs text-amber-200">Save your proposal first.</p>}</Panel>
+        </section>}
+
+        {tab === "references" && <section className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <Panel title="Reference library"><p className="mb-4 text-sm text-slate-300">Core strategic references are centrally maintained. Supplementary documents uploaded by you remain private to your account in this MVP.</p><div className="space-y-3">{refs.map(r=><div key={r.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-bold">{r.title}</p><p className="mt-1 text-xs text-slate-400">{r.issuing_body||"Issuing body not recorded"} · {r.publication_year||"Year not recorded"}</p></div><span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] uppercase text-slate-300">{r.is_core?"Core":"Supplementary"}</span></div><p className="mt-2 text-xs text-slate-400">{r.description}</p><div className="mt-2 flex flex-wrap gap-3 text-xs">{r.source_url&&<a className="text-cyan-300 underline" href={r.source_url} target="_blank" rel="noreferrer">Source link ↗</a>}{r.storage_path&&<span className="text-slate-400">Private uploaded file</span>}<span className={r.verification_status==="verified"?"text-emerald-300":"text-amber-200"}>{r.verification_status}</span></div></div>)}</div></Panel>
+          <Panel title="Upload supplementary reference"><p className="mb-4 text-sm text-slate-300">Upload relevant policy, technical, scientific or methodological documents. PDF and Word files up to 20 MB are supported.</p><label className="mb-1 block text-xs text-slate-400">Document title</label><input value={uploadTitle} onChange={e=>setUploadTitle(e.target.value)} className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm" placeholder="Full document title"/><label className="mb-1 block text-xs text-slate-400">Reference category</label><select value={uploadType} onChange={e=>setUploadType(e.target.value)} className="mb-3 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm">{categories.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e=>setUploadFile(e.target.files?.[0]||null)} className="mb-4 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-xs file:text-white"/><button onClick={uploadReference} disabled={uploading||!uploadFile||!uploadTitle.trim()} className="w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">{uploading?"Uploading…":"Upload reference"}</button><p className="mt-3 text-xs leading-5 text-amber-200">Uploads are marked pending verification. The MVP stores the file and catalogue details; it does not yet extract or analyse the document's full text.</p></Panel>
+        </section>}
+
+        {tab === "defence" && <section className="grid gap-6 lg:grid-cols-[1fr_300px]"><Panel title="Prepare for your proposal defence"><p className="mb-5 text-sm text-slate-300">Use these questions to test the clarity and defensibility of your proposal. Ask a colleague to challenge your answers and identify where the concept note needs stronger evidence.</p><ol className="space-y-3">{defencePrompts.map((q,i)=><li key={i} className="flex gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4"><span className="font-mono text-sm font-bold text-cyan-300">{String(i+1).padStart(2,"0")}</span><span className="text-sm leading-6 text-slate-200">{q}</span></li>)}</ol></Panel><Panel title="Defence mindset"><p className="text-sm leading-6 text-slate-300">Be ready to explain the problem, defend your methodological choices, demonstrate feasibility and show how the findings will be used.</p><p className="mt-4 border-l-2 border-cyan-300 pl-3 text-sm font-semibold text-cyan-100">Strategic relevance gets us in the right direction; scientific rigour earns the credibility to make a difference.</p><p className="mt-4 text-xs text-slate-400">This question bank is a starting point. A later version can generate proposal-specific questions from verified evidence and reviewer comments.</p></Panel></section>}
+
+        <footer className="mt-12 border-t border-slate-800 pt-5 text-xs leading-5 text-slate-500">HUB Research Compass · MVP · Researcher self-preparation only. Automated approval, AI-based policy interpretation and formal RMC review are not provided in this release.</footer>
+      </div>
+    </main>
+  );
+}
+
+function Field({label,value,onChange,placeholder,area,hint}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string;area?:boolean;hint?:string}) {
+  return <div><label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-300">{label}</label>{area?<textarea value={value||""} onChange={e=>onChange(e.target.value)} rows={4} placeholder={placeholder} className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm leading-6 text-white outline-none focus:border-cyan-300"/>:<input value={value||""} onChange={e=>onChange(e.target.value)} placeholder={placeholder} className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300"/>}{hint&&<p className="mt-1 text-xs text-slate-500">{hint}</p>}</div>;
+}
+function ListField({label,values,onChange,add}:{label:string;values:string[];onChange:(i:number,v:string)=>void;add:()=>void}) {
+  return <div><label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-300">{label}</label><div className="space-y-2">{(values||[""]).map((v,i)=><input key={i} value={v} onChange={e=>onChange(i,e.target.value)} className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-300" placeholder={label+" "+(i+1)}/>)}</div><button type="button" onClick={add} className="mt-2 text-xs font-bold text-cyan-300">+ Add another</button></div>;
+}
+function Panel({title,children}:{title:string;children:React.ReactNode}) {
+  return <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 md:p-6"><h2 className="mb-4 text-lg font-bold">{title}</h2>{children}</div>;
+}
