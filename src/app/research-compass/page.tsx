@@ -29,13 +29,13 @@ const mandatoryChecks = [
   { id: "problem", label: "The road safety problem is clearly defined and supported by evidence.", group: "Research rationale" },
   { id: "gap", label: "A specific knowledge, practice or policy gap is identified.", group: "Research rationale" },
   { id: "objectives", label: "Each objective is specific, answerable and linked to the problem.", group: "Research design" },
-  { id: "method", label: "The research design and methods can answer the research questions.", group: "Research design" },
-  { id: "sample", label: "Sampling and sample size are justified for the chosen design.", group: "Research design" },
-  { id: "measure", label: "Instruments, measures or data sources are appropriate and sufficiently described.", group: "Research design" },
-  { id: "analysis", label: "The proposed analysis is aligned with the objectives and type of data.", group: "Research design" },
-  { id: "ethics", label: "Ethical considerations, consent and data governance are addressed.", group: "Research integrity" },
+  { id: "method", label: "The selected design is appropriate for the research question and intended inference (descriptive, explanatory, predictive or causal).", group: "Design coherence" },
+  { id: "sample", label: "The target population, sampling frame, recruitment method and sample size rationale are specified.", group: "Sampling and power" },
+  { id: "measure", label: "Constructs, variables and operational definitions are clear; instruments or data sources are appropriate.", group: "Measurement quality" },
+  { id: "analysis", label: "Each objective or research question is mapped to variables, data and a suitable analysis technique.", group: "Analysis strategy" },
+  { id: "ethics", label: "Validity, reliability / trustworthiness, bias, confounding and key limitations are considered.", group: "Validity and bias" },\n  { id: "ethics", label: "Ethics, consent, privacy, data security and governance are addressed.", group: "Research integrity" },
   { id: "impact", label: "Expected outputs and their potential use are clearly explained.", group: "Value and feasibility" },
-  { id: "delivery", label: "The timeline, resources, budget and risks are realistic.", group: "Value and feasibility" },
+  { id: "delivery", label: "The timeline, resources, access to data / participants, budget and risks are realistic.", group: "Value and feasibility" },
 ];
 
 const defencePrompts = [
@@ -108,8 +108,8 @@ export default function HUBResearchCompassPage() {
     setBusy(true); setMessage("");
     const payload = { ...proposal, owner_id: user.id, objectives: proposal.objectives.filter(Boolean), research_questions: proposal.research_questions.filter(Boolean), outputs: proposal.outputs.filter(Boolean), timeline: proposal.timeline.filter(Boolean), updated_at: new Date().toISOString() };
     const result = proposalId
-      ? await supabase.from("hub_rc_proposals").update(payload).eq("id", proposalId).select("id").single()
-      : await supabase.from("hub_rc_proposals").insert(payload).select("id").single();
+      ? await getSupabaseClient().from("hub_rc_proposals").update(payload).eq("id", proposalId).select("id").single()
+      : await getSupabaseClient().from("hub_rc_proposals").insert(payload).select("id").single();
     if (result.error) setMessage("Save failed: " + result.error.message);
     else { setProposalId(result.data.id); setSaved(true); setMessage("Your concept note has been saved to your private workspace."); }
     setBusy(false);
@@ -118,7 +118,7 @@ export default function HUBResearchCompassPage() {
   async function loadMyProposal() {
     if (!user) return;
     setBusy(true);
-    const { data, error } = await supabase.from("hub_rc_proposals").select("*").eq("owner_id", user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    const { data, error } = await getSupabaseClient().from("hub_rc_proposals").select("*").eq("owner_id", user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (error) setMessage("Unable to load your proposal: " + error.message);
     else if (data) { setProposal({ ...emptyProposal, ...data }); setProposalId(data.id); setSaved(true); setMessage("Latest saved concept note loaded."); }
     else setMessage("No saved concept note found. Start a new one below.");
@@ -133,7 +133,7 @@ export default function HUBResearchCompassPage() {
     const path = user.id + "/" + Date.now() + "-" + safeName;
     const { error: storageError } = await getSupabaseClient().storage.from("hub-research-compass").upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
     if (storageError) { setMessage("Upload failed: " + storageError.message); setUploading(false); return; }
-    const { error } = await supabase.from("hub_rc_documents").insert({
+    const { error } = await getSupabaseClient().from("hub_rc_documents").insert({
       title: uploadTitle.trim(), document_type: uploadType, storage_path: path,
       is_core: false, verification_status: "pending", uploaded_by: user.id,
       description: "User-uploaded supplementary reference. Verify source, edition and relevance before relying on it.",
@@ -148,7 +148,7 @@ export default function HUBResearchCompassPage() {
     setBusy(true);
     const unanswered = mandatoryChecks.length - Object.keys(checks).length;
     const status = completion >= 80 && unanswered === 0 ? "ready_for_human_review" : "needs_revision";
-    const { error } = await supabase.from("hub_rc_assessments").insert({
+    const { error } = await getSupabaseClient().from("hub_rc_assessments").insert({
       proposal_id: proposalId, owner_id: user.id,
       strategic_assessment: { kitara_relationship: proposal.kitara_relationship, strategic_justification: proposal.strategic_justification, note: "Self-reported by researcher; not an automated policy-alignment determination." },
       scientific_assessment: { checks, completed: Object.keys(checks).length, passed: score, total: mandatoryChecks.length, completion_percentage: completion },
@@ -186,10 +186,10 @@ export default function HUBResearchCompassPage() {
               <ListField label="Research objectives" values={proposal.objectives} onChange={(i:number,v:string)=>updateList("objectives",i,v)} add={()=>addListItem("objectives")} />
               <ListField label="Research questions / hypotheses" values={proposal.research_questions} onChange={(i:number,v:string)=>updateList("research_questions",i,v)} add={()=>addListItem("research_questions")} />
               <Field label="Proposed research design" value={proposal.design_type} onChange={(v:string)=>update("design_type",v)} placeholder="e.g. cross-sectional, experimental, mixed-methods, modelling" />
-              <Field label="Methodology and procedures" value={proposal.methodology} onChange={(v:string)=>update("methodology",v)} area />
-              <Field label="Sampling and sample size justification" value={proposal.sampling} onChange={(v:string)=>update("sampling",v)} area />
-              <Field label="Instruments, measures or data sources" value={proposal.instruments} onChange={(v:string)=>update("instruments",v)} area />
-              <Field label="Data analysis plan" value={proposal.analysis_plan} onChange={(v:string)=>update("analysis_plan",v)} area />
+              <Field label="Methodology and study procedures" value={proposal.methodology} onChange={(v:string)=>update("methodology",v)} area hint="Describe the study setting, design, phases, procedures, comparison/control where relevant, and how data will be collected." />
+              <Field label="Sampling strategy and sample size justification" value={proposal.sampling} onChange={(v:string)=>update("sampling",v)} area hint="Specify target population, sampling frame, inclusion/exclusion criteria, recruitment, sample size calculation or rationale, and anticipated non-response." />
+              <Field label="Instruments, measures and data sources" value={proposal.instruments} onChange={(v:string)=>update("instruments",v)} area hint="Define key variables/constructs and operational measures. Explain instrument source, validity, reliability or pilot testing; for qualitative work, describe trustworthiness procedures." />
+              <Field label="Data analysis plan" value={proposal.analysis_plan} onChange={(v:string)=>update("analysis_plan",v)} area hint="Map each objective/question to data, variables and analysis. State assumptions, model / test selection, software where relevant, and how missing data or confounding will be handled." />
               <Field label="Ethics, consent and data governance" value={proposal.ethics} onChange={(v:string)=>update("ethics",v)} area />
               <Field label="Expected outputs and intended use" value={(proposal.outputs||[]).join("\n")} onChange={(v:string)=>update("outputs",v.split("\n"))} area hint="One output per line: report, dataset, instrument, intervention, policy input, publication, etc." />
               <Field label="Timeline / milestones" value={(proposal.timeline||[]).join("\n")} onChange={(v:string)=>update("timeline",v.split("\n"))} area hint="One milestone per line." />
@@ -216,8 +216,8 @@ export default function HUBResearchCompassPage() {
         </section>}
 
         {tab === "quality" && <section className="grid gap-6 lg:grid-cols-[1fr_300px]">
-          <Panel title="Research quality self-check"><p className="mb-5 text-sm text-slate-300">Mark each item only when your concept note contains sufficient explanation or supporting evidence. This is a reflective checklist, not a validated psychometric scale or automatic quality score.</p><div className="space-y-4">{["Research rationale","Research design","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
-          <Panel title="Your self-check"><div className="text-5xl font-black text-cyan-300">{score}<span className="text-xl text-slate-500">/{mandatoryChecks.length}</span></div><p className="mt-2 text-sm text-slate-300">{completion}% of checklist items marked complete</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700"><div className="h-full bg-cyan-300" style={{width:completion+"%"}}/></div><p className="mt-4 text-xs leading-5 text-slate-400">A checked item is a researcher declaration, not independently verified evidence. Review the quality of the justification, not merely whether a box is ticked.</p><button onClick={saveSelfAssessment} disabled={busy||!proposalId} className="mt-5 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">Save self-assessment</button>{!proposalId&&<p className="mt-2 text-xs text-amber-200">Save your proposal first.</p>}</Panel>
+          <Panel title="Methodology health check"><p className="mb-5 text-sm text-slate-300">This check focuses on the internal logic of the proposed method. Do not tick an item merely because it is mentioned: the justification must be appropriate and defensible. It is a structured screening aid, not a substitute for specialist review.</p><div className="space-y-4">{["Research rationale","Design coherence","Sampling and power","Measurement quality","Analysis strategy","Validity and bias","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
+          <Panel title="Methodology readiness"><div className="text-5xl font-black text-cyan-300">{score}<span className="text-xl text-slate-500">/{mandatoryChecks.length}</span></div><p className="mt-2 text-sm text-slate-300">{completion}% of checklist items marked complete</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700"><div className="h-full bg-cyan-300" style={{width:completion+"%"}}/></div><p className="mt-4 text-xs leading-5 text-slate-400">A checked item is a researcher declaration, not independently verified evidence. Critical weaknesses in sampling, measurement or analysis should be resolved before defence, even if the overall percentage is high.</p><button onClick={saveSelfAssessment} disabled={busy||!proposalId} className="mt-5 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">Save methodology health check</button>{!proposalId&&<p className="mt-2 text-xs text-amber-200">Save your proposal first.</p>}</Panel>
         </section>}
 
         {tab === "references" && <section className="grid gap-6 lg:grid-cols-[1fr_360px]">
