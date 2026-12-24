@@ -19,9 +19,9 @@ type Proposal = {
 };
 
 const emptyProposal = {
-  title: "", research_problem: "", rationale: "", objectives: [""], research_questions: [""],
+  title: "", research_field: "", lead_researcher: "", funding_source: "", estimated_budget: "", duration_months: "", partners: "", research_problem: "", rationale: "", overall_aim: "", objectives: [""], research_questions: [""], novelty: "", expected_contribution: "",
   kitara_relationship: "", strategic_justification: "", design_type: "", methodology: "",
-  sampling: "", instruments: "", analysis_plan: "", ethics: "", outputs: [""], timeline: [""],
+  sampling: "", study_population: "", instruments: "", data_collection: "", analysis_plan: "", quality_assurance: "", ethics: "", outputs: [""], timeline: [""], work_plan: [], outcomes: "", impact: "", knowledge_translation: "", cofunding: "", dependencies: "", enterprise_link: "",
   budget_justification: "", risks: "", status: "draft",
 };
 
@@ -197,19 +197,46 @@ export default function HUBResearchCompassPage() {
           <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 md:p-7">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs uppercase tracking-widest text-cyan-300">Concept note builder</p><h2 className="mt-1 text-2xl font-bold">Develop your proposal</h2></div><button onClick={loadMyProposal} disabled={busy} className="rounded-lg border border-slate-600 px-3 py-2 text-xs">Load latest saved</button></div>
             <div className="space-y-5">
-              <Field label="Working research title" value={proposal.title} onChange={(v:string)=>update("title",v)} placeholder="Enter a clear, focused research title" />
+              <h3 className="border-b border-slate-800 pb-2 text-sm font-bold text-cyan-300">A1 · Project identification</h3>
+              <Field label="Working research title" value={proposal.title} onChange={(v:string)=>update("title",v)} placeholder="Specific title reflecting population, issue and setting" />
+              <Field label="Research field code and description" value={proposal.research_field} onChange={(v:string)=>update("research_field",v)} />
+              <Field label="Project leader (name, grade/designation, unit)" value={proposal.lead_researcher} onChange={(v:string)=>update("lead_researcher",v)} />
+              <Field label="Funding source / project type" value={proposal.funding_source} onChange={(v:string)=>update("funding_source",v)} placeholder="Internal / external grant / commissioned / enterprise / other" />
+              <div className="grid gap-4 md:grid-cols-2"><Field label="Estimated budget (RM)" value={String(proposal.estimated_budget||"")} onChange={(v:string)=>update("estimated_budget",v)} /><Field label="Duration (months)" value={String(proposal.duration_months||"")} onChange={(v:string)=>update("duration_months",v)} /></div>
+              <Field label="Strategic partners / end users" value={proposal.partners} onChange={(v:string)=>update("partners",v)} area />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A2 · Strategic relevance and justification</h3>
               <Field label="Problem statement" value={proposal.research_problem} onChange={(v:string)=>update("research_problem",v)} area hint="What is happening, who is affected, and why does it matter?" />
               <Field label="Research rationale and evidence gap" value={proposal.rationale} onChange={(v:string)=>update("rationale",v)} area hint="What is already known, what remains unknown, and why is this study necessary?" />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A3 · Problem statement and research questions</h3>
+              <p className="text-xs text-slate-500">Use a logical funnel: national/sector context → specific issue → affected population/system → evidence gap → consequence. Target 250–400 words.</p>
               <ListField label="Research objectives" values={proposal.objectives} onChange={(i:number,v:string)=>updateList("objectives",i,v)} add={()=>addListItem("objectives")} />
               <ListField label="Research questions / hypotheses" values={proposal.research_questions} onChange={(i:number,v:string)=>updateList("research_questions",i,v)} add={()=>addListItem("research_questions")} />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A4 · Aim, objectives and expected contribution</h3>
+              <Field label="Overall aim" value={proposal.overall_aim} onChange={(v:string)=>update("overall_aim",v)} area />
+              <Field label="Novelty / innovation" value={proposal.novelty} onChange={(v:string)=>update("novelty",v)} area />
+              <Field label="Expected contribution" value={proposal.expected_contribution} onChange={(v:string)=>update("expected_contribution",v)} area />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A5 · Summary of methodology</h3>
               <Field label="Proposed research design" value={proposal.design_type} onChange={(v:string)=>update("design_type",v)} placeholder="e.g. cross-sectional, experimental, mixed-methods, modelling" />
               <Field label="Methodology and study procedures" value={proposal.methodology} onChange={(v:string)=>update("methodology",v)} area hint="Describe the study setting, design, phases, procedures, comparison/control where relevant, and how data will be collected." />
+              <Field label="Study population / setting / unit of analysis" value={proposal.study_population} onChange={(v:string)=>update("study_population",v)} area hint="Define population, location, unit of analysis and inclusion/exclusion criteria." />
               <Field label="Sampling strategy and sample size justification" value={proposal.sampling} onChange={(v:string)=>update("sampling",v)} area hint="Specify target population, sampling frame, inclusion/exclusion criteria, recruitment, sample size calculation or rationale, and anticipated non-response." />
               <Field label="Instruments, measures and data sources" value={proposal.instruments} onChange={(v:string)=>update("instruments",v)} area hint="Define key variables/constructs and operational measures. Explain instrument source, validity, reliability or pilot testing; for qualitative work, describe trustworthiness procedures." />
+              <Field label="Data collection procedures, equipment, access and personnel" value={proposal.data_collection} onChange={(v:string)=>update("data_collection",v)} area />
               <Field label="Data analysis plan" value={proposal.analysis_plan} onChange={(v:string)=>update("analysis_plan",v)} area hint="Map each objective/question to data, variables and analysis. State assumptions, model / test selection, software where relevant, and how missing data or confounding will be handled." />
+              <Field label="Quality assurance" value={proposal.quality_assurance} onChange={(v:string)=>update("quality_assurance",v)} area hint="Calibration, training, pilot testing, data checks, inter-rater reliability or other controls." />
               <Field label="Ethics, consent and data governance" value={proposal.ethics} onChange={(v:string)=>update("ethics",v)} area />
               <Field label="Expected outputs and intended use" value={(proposal.outputs||[]).join("\n")} onChange={(v:string)=>update("outputs",v.split("\n"))} area hint="One output per line: report, dataset, instrument, intervention, policy input, publication, etc." />
               <Field label="Timeline / milestones" value={(proposal.timeline||[]).join("\n")} onChange={(v:string)=>update("timeline",v.split("\n"))} area hint="One milestone per line." />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A6 · Work plan and feasibility</h3>
+              <Field label="Work plan (activity, target month/date, responsible person, evidence of completion)" value={JSON.stringify(proposal.work_plan||[],null,2)} onChange={(v:string)=>{try{update("work_plan",JSON.parse(v||"[]"))}catch{update("work_plan",[])}}} area hint="Suggested milestones: protocol, ethics/access, pilot, data collection, analysis, draft output, final report and closure." />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A7 · Outputs, outcomes and impact</h3>
+              <Field label="Outcomes (who will use outputs and what may change?)" value={proposal.outcomes} onChange={(v:string)=>update("outcomes",v)} area />
+              <Field label="Longer-term impact (plausible contribution)" value={proposal.impact} onChange={(v:string)=>update("impact",v)} area />
+              <Field label="Knowledge translation (users, channels, engagement and timing)" value={proposal.knowledge_translation} onChange={(v:string)=>update("knowledge_translation",v)} area />
+              <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A8 · Budget, risks and project dependencies</h3>
+              <Field label="Co-funding / in-kind support" value={proposal.cofunding} onChange={(v:string)=>update("cofunding",v)} area />
+              <Field label="Dependencies (approvals, external data, equipment, procurement, collaborators)" value={proposal.dependencies} onChange={(v:string)=>update("dependencies",v)} area />
+              <Field label="Enterprise / research evidence link" value={proposal.enterprise_link} onChange={(v:string)=>update("enterprise_link",v)} area hint="Explain how the project can generate structured evidence for future research, or why this is not applicable." />
               <Field label="Budget justification" value={proposal.budget_justification} onChange={(v:string)=>update("budget_justification",v)} area />
               <Field label="Risks, constraints and mitigation" value={proposal.risks} onChange={(v:string)=>update("risks",v)} area />
               <button onClick={saveProposal} disabled={busy} className="rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950 disabled:opacity-50">{busy ? "Saving…" : saved ? "Update saved concept note" : "Save concept note"}</button>
