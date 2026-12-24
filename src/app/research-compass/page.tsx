@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 
@@ -74,7 +74,6 @@ export default function HUBResearchCompassPage() {
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  const supabase = useMemo(() => getSupabaseClient(), []);
   const score = Object.values(checks).filter(Boolean).length;
   const completion = Math.round((score / mandatoryChecks.length) * 100);
 
@@ -83,7 +82,7 @@ export default function HUBResearchCompassPage() {
   }, [user]);
 
   async function loadReferences() {
-    const { data, error } = await supabase.from("hub_rc_documents").select("*").order("is_core", { ascending: false }).order("title");
+    const { data, error } = await getSupabaseClient().from("hub_rc_documents").select("*").order("is_core", { ascending: false }).order("title");
     if (error) setMessage("Unable to load the reference library: " + error.message);
     else setRefs((data || []) as RefDoc[]);
   }
@@ -132,7 +131,7 @@ export default function HUBResearchCompassPage() {
     setUploading(true); setMessage("");
     const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = user.id + "/" + Date.now() + "-" + safeName;
-    const { error: storageError } = await supabase.storage.from("hub-research-compass").upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
+    const { error: storageError } = await getSupabaseClient().storage.from("hub-research-compass").upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
     if (storageError) { setMessage("Upload failed: " + storageError.message); setUploading(false); return; }
     const { error } = await supabase.from("hub_rc_documents").insert({
       title: uploadTitle.trim(), document_type: uploadType, storage_path: path,
