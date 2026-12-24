@@ -90,6 +90,47 @@ export default function HUBResearchCompassPage() {
     { id: "contribution", label: "The expected contribution to knowledge, policy, practice, technology, programme delivery or road safety is clear." },
     { id: "users", label: "Intended users, beneficiaries or partners and the likely use of findings are identified." },
   ];
+  const designChecks: Record<string, {id:string;label:string}[]> = {
+    quantitative: [
+      {id:"q_vars",label:"Variables and operational definitions are measurable and linked to objectives."},
+      {id:"q_power",label:"Sample size, power or precision is justified using stated assumptions."},
+      {id:"q_bias",label:"Confounding, selection bias, missing data and model assumptions are addressed."},
+      {id:"q_valid",label:"Instrument validity/reliability and/or model validation is specified."},
+    ],
+    qualitative: [
+      {id:"ql_sample",label:"Participant selection and sample adequacy/information power are justified."},
+      {id:"ql_guide",label:"Interview/observation guide and data collection procedures are described."},
+      {id:"ql_reflex",label:"Reflexivity, credibility, dependability and audit trail are considered."},
+      {id:"ql_analysis",label:"Coding, thematic or other qualitative analysis approach is specified."},
+    ],
+    mixed: [
+      {id:"m_reason",label:"A clear rationale explains why both quantitative and qualitative methods are needed."},
+      {id:"m_design",label:"Mixed-methods design, sequence/priority and phases are identified."},
+      {id:"m_integrate",label:"Integration points and how findings will be combined are explained."},
+      {id:"m_inference",label:"The interpretation produces integrated conclusions, not parallel reports only."},
+    ],
+    experimental: [
+      {id:"e_control",label:"Intervention, comparator/control and allocation procedures are specified where applicable."},
+      {id:"e_fidelity",label:"Intervention fidelity and contamination risks are considered."},
+      {id:"e_outcome",label:"Primary/secondary outcomes and measurement time points are defined."},
+      {id:"e_power",label:"Sample size, analysis and threats to internal validity are justified."},
+    ],
+    predictive: [
+      {id:"p_target",label:"Prediction target, intended use and prediction horizon are clearly defined."},
+      {id:"p_leakage",label:"Data leakage is prevented; split strategy reflects intended deployment."},
+      {id:"p_validation",label:"Internal and, where feasible, external/temporal validation are planned."},
+      {id:"p_metrics",label:"Metrics address discrimination, calibration and class imbalance where relevant."},
+    ],
+    technology: [
+      {id:"t_req",label:"System requirements, operating conditions and intended users are defined."},
+      {id:"t_protocol",label:"Bench/controlled/field test protocols and ground truth are specified."},
+      {id:"t_metrics",label:"Performance, reliability, usability and safety metrics are defined."},
+      {id:"t_validate",label:"Validation stages, failure conditions and limitations are addressed."},
+    ],
+  };
+  const designKey = /qualitative/i.test(proposal.design_type||"") ? "qualitative" : /mixed/i.test(proposal.design_type||"") ? "mixed" : /experiment|trial|intervention/i.test(proposal.design_type||"") ? "experimental" : /predict|machine learning|artificial intelligence|modelling|model/i.test(proposal.design_type||"") ? "predictive" : /technology|prototype|engineering|device|system/i.test(proposal.design_type||"") ? "technology" : "quantitative";
+  const activeDesignChecks = designChecks[designKey];
+  const designScore = activeDesignChecks.filter(c => checks[c.id]).length;
   const strategicScore = strategicCriteria.filter(c => strategicChecks[c.id]).length;
   const strategicCompletion = Math.round((strategicScore / strategicCriteria.length) * 100);
 
@@ -164,11 +205,13 @@ export default function HUBResearchCompassPage() {
     setBusy(true);
     const unanswered = mandatoryChecks.length - Object.keys(checks).length;
     const strategicUnanswered = strategicCriteria.length - Object.keys(strategicChecks).length;
-    const status = completion >= 80 && unanswered === 0 && strategicUnanswered === 0 && strategicCompletion >= 75 ? "ready_for_human_review" : "needs_revision";
+    const totalMethodChecks = mandatoryChecks.length + activeDesignChecks.length;
+    const methodCompletion = Math.round(((score + designScore) / totalMethodChecks) * 100);
+    const status = methodCompletion >= 75 && unanswered === 0 && strategicUnanswered === 0 && strategicCompletion >= 75 ? "ready_for_human_review" : "needs_revision";
     const { error } = await getSupabaseClient().from("hub_rc_assessments").insert({
       proposal_id: proposalId, owner_id: user.id,
       strategic_assessment: { kitara_relationship: proposal.kitara_relationship, outside_kitara_rationale: outsideReason, strategic_justification: proposal.strategic_justification, criteria: strategicChecks, completed: Object.keys(strategicChecks).length, met: strategicScore, total: strategicCriteria.length, completion_percentage: strategicCompletion, note: "Self-reported by researcher; not an automated policy-alignment determination. Verify against the current authoritative guiding documents." },
-      scientific_assessment: { checks, completed: Object.keys(checks).length, passed: score, total: mandatoryChecks.length, completion_percentage: completion },
+      scientific_assessment: { design_type: proposal.design_type, design_specific_checks: activeDesignChecks, checks, completed: Object.keys(checks).length, passed: score + designScore, total: totalMethodChecks, completion_percentage: methodCompletion },
       feasibility_assessment: { budget_justification: proposal.budget_justification, timeline: proposal.timeline, risks: proposal.risks },
       defence_questions: defencePrompts, overall_status: status,
     });
@@ -262,8 +305,8 @@ export default function HUBResearchCompassPage() {
         </section>}
 
         {tab === "quality" && <section className="grid gap-6 lg:grid-cols-[1fr_300px]">
-          <Panel title="Methodology health check"><p className="mb-5 text-sm text-slate-300">This check focuses on the internal logic of the proposed method. The strategic relevance assessment is separate: a proposal can be important but methodologically weak, or methodologically sound but strategically peripheral. Do not tick an item merely because it is mentioned: the justification must be appropriate and defensible. It is a structured screening aid, not a substitute for specialist review.</p><div className="space-y-4">{["Research rationale","Design coherence","Sampling and power","Measurement quality","Analysis strategy","Validity and bias","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
-          <Panel title="Methodology readiness"><div className="text-5xl font-black text-cyan-300">{score}<span className="text-xl text-slate-500">/{mandatoryChecks.length}</span></div><p className="mt-2 text-sm text-slate-300">{completion}% of checklist items marked complete</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700"><div className="h-full bg-cyan-300" style={{width:completion+"%"}}/></div><p className="mt-4 text-xs leading-5 text-slate-400">A checked item is a researcher declaration, not independently verified evidence. Critical weaknesses in sampling, measurement or analysis should be resolved before defence, even if the overall percentage is high.</p><button onClick={saveSelfAssessment} disabled={busy||!proposalId} className="mt-5 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">Save methodology health check</button>{!proposalId&&<p className="mt-2 text-xs text-amber-200">Save your proposal first.</p>}</Panel>
+          <Panel title="Methodology health check"><p className="mb-5 text-sm text-slate-300">This check focuses on the internal logic of the proposed method. The strategic relevance assessment is separate: a proposal can be important but methodologically weak, or methodologically sound but strategically peripheral. Do not tick an item merely because it is mentioned: the justification must be appropriate and defensible. It is a structured screening aid, not a substitute for specialist review.</p><div className="mb-5 space-y-2"><h3 className="text-xs font-bold uppercase tracking-widest text-cyan-300">Design-specific checks · {designKey}</h3>{activeDesignChecks.map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-cyan-900/60 bg-cyan-950/20 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div><div className="space-y-4">{["Research rationale","Design coherence","Sampling and power","Measurement quality","Analysis strategy","Validity and bias","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
+          <Panel title="Methodology readiness"><div className="text-5xl font-black text-cyan-300">{score+designScore}<span className="text-xl text-slate-500">/{mandatoryChecks.length+activeDesignChecks.length}</span></div><p className="mt-2 text-sm text-slate-300">{Math.round(((score+designScore)/(mandatoryChecks.length+activeDesignChecks.length))*100)}% of checklist items marked complete</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700"><div className="h-full bg-cyan-300" style={{width:Math.round(((score+designScore)/(mandatoryChecks.length+activeDesignChecks.length))*100)+"%"}}/></div><p className="mt-4 text-xs leading-5 text-slate-400">A checked item is a researcher declaration, not independently verified evidence. Critical weaknesses in sampling, measurement or analysis should be resolved before defence, even if the overall percentage is high.</p><button onClick={saveSelfAssessment} disabled={busy||!proposalId} className="mt-5 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">Save methodology health check</button>{!proposalId&&<p className="mt-2 text-xs text-amber-200">Save your proposal first.</p>}</Panel>
         </section>}
 
         {tab === "references" && <section className="grid gap-6 lg:grid-cols-[1fr_360px]">
