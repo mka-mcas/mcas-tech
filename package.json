@@ -40,7 +40,9 @@
     "remark-math": "^6.0.0",
     "typescript": "^6.0.3",
     "zod": "^4.4.3",
-    "zustand": "^5.0.13"
+    "zustand": "^5.0.13",
+    "mammoth": "^1.10.0",
+    "pdfjs-dist": "^5.4.449"
   },
   "devDependencies": {
     "autoprefixer": "^10.5.0",
