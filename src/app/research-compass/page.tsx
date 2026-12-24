@@ -4,6 +4,34 @@ import { useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 
+function xmlEscape(value: unknown) {
+  return String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+}
+function crc32(bytes: Uint8Array) {
+  let crc=0xffffffff;
+  for (const byte of bytes) { crc^=byte; for(let j=0;j<8;j++) crc=(crc>>>1)^((crc&1)?0xedb88320:0); }
+  return (crc^0xffffffff)>>>0;
+}
+function makeDocx(files:{name:string;data:string}[]) {
+  const enc=new TextEncoder(), chunks:Uint8Array[]=[], central:Uint8Array[]=[]; let offset=0;
+  const u16=(n:number)=>[n&255,(n>>>8)&255], u32=(n:number)=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+  for(const file of files){
+    const name=enc.encode(file.name), data=enc.encode(file.data), crc=crc32(data);
+    const local=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...name,...data]);
+    chunks.push(local);
+    central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]));
+    offset+=local.length;
+  }
+  const centralSize=central.reduce((n,b)=>n+b.length,0);
+  const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
+  return new Blob([...chunks,...central,end],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+}
+function wordParagraph(text:string, style="") {
+  const safe=xmlEscape(text);
+  return `<w:p>${style?`<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`:""}<w:r><w:t xml:space="preserve">${safe}</w:t></w:r></w:p>`;
+}
+
+
 type RefDoc = {
   id: string; title: string; issuing_body: string | null; document_type: string;
   version_label: string | null; publication_year: number | null; source_url: string | null;
@@ -196,6 +224,35 @@ export default function HUBResearchCompassPage() {
 
   function addListItem(field: string) {
     update(field, [...(proposal[field] || []), ""]);
+  }
+
+
+  function downloadConceptNote() {
+    const sections:[string,string][]=[
+      ["Project overview",[
+        ["Working title","title"],["Research field","research_field"],["Lead researcher","lead_researcher"],["Funding source","funding_source"],["Estimated budget","estimated_budget"],["Duration (months)","duration_months"],["Partners","partners"]
+      ].map(([label,key])=>label+": "+String((proposal as any)[key]||"")).join("\\n")],
+      ["1. Background and rationale",String(proposal.research_problem||"")+"\\n\\n"+String(proposal.rationale||"")],
+      ["2. Aim, objectives and research questions","Overall aim: "+String(proposal.overall_aim||"")+"\\nObjectives:\\n"+(proposal.objectives||[]).filter(Boolean).map((x:string,i:number)=>(i+1)+". "+x).join("\\n")+"\\nResearch questions:\\n"+(proposal.research_questions||[]).filter(Boolean).map((x:string,i:number)=>(i+1)+". "+x).join("\\n")],
+      ["3. Research design and methodology",["Design: "+proposal.design_type,"Methodology: "+proposal.methodology,"Study population: "+proposal.study_population,"Sampling: "+proposal.sampling,"Instruments: "+proposal.instruments,"Data collection: "+proposal.data_collection,"Analysis plan: "+proposal.analysis_plan,"Quality assurance: "+proposal.quality_assurance,"Ethics and safeguarding: "+proposal.ethics].join("\\n\\n")],
+      ["4. Strategic alignment",["KITARA/HUB relationship: "+proposal.kitara_relationship,"Strategic justification: "+proposal.strategic_justification].join("\\n\\n")],
+      ["5. Expected contribution and impact",["Novelty: "+proposal.novelty,"Expected contribution: "+proposal.expected_contribution,"Outputs: "+(proposal.outputs||[]).filter(Boolean).join("; "),"Outcomes: "+proposal.outcomes,"Impact: "+proposal.impact,"Knowledge translation: "+proposal.knowledge_translation].join("\\n\\n")],
+      ["6. Implementation and resources",["Timeline: "+(proposal.timeline||[]).filter(Boolean).join("; "),"Work plan: "+(proposal.work_plan||[]).filter(Boolean).join("; "),"Budget justification: "+proposal.budget_justification,"Co-funding: "+proposal.cofunding,"Dependencies: "+proposal.dependencies,"Enterprise link: "+proposal.enterprise_link,"Risks and mitigation: "+proposal.risks].join("\\n\\n")],
+      ["7. Automatic assessment (screening only)",["Strategic alignment score: "+autoAssessment.total+"/100 ("+autoAssessment.band+")",...RC_DIMENSIONS.map(d=>d.name+": "+autoAssessment.dimensions[d.id]+"/5 (weight "+d.weight+"%)"),"Methodology health score: "+autoAssessment.methodScore+"/100 ("+autoAssessment.methodBand+")",...autoAssessment.methodChecks.map(c=>c.label+": "+c.status.toUpperCase()+" — "+c.detail)].join("\\n")]
+    ];
+    const body=sections.map(([heading,content])=>wordParagraph(heading,"Heading1")+content.split("\\n").map(line=>wordParagraph(line)).join("")).join("");
+    const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${wordParagraph(String(proposal.title||"Research Concept Note"),"Title")}${wordParagraph("Generated by MIROS HUB Research Compass")}${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>`;
+    const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="22"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style></w:styles>`;
+    const blob=makeDocx([
+      {name:"[Content_Types].xml",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`},
+      {name:"_rels/.rels",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
+      {name:"word/document.xml",data:documentXml},
+      {name:"word/styles.xml",data:styles},
+      {name:"word/_rels/document.xml.rels",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`}
+    ]);
+    const url=URL.createObjectURL(blob), a=document.createElement("a");
+    const filename=(String(proposal.title||"MIROS-Research-Concept-Note").replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,"").slice(0,80)||"MIROS-Research-Concept-Note")+".docx";
+    a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   }
 
   async function saveProposal() {
@@ -439,7 +496,7 @@ export default function HUBResearchCompassPage() {
               <Field label="Enterprise / research evidence link" value={proposal.enterprise_link} onChange={(v:string)=>update("enterprise_link",v)} area hint="Explain how the project can generate structured evidence for future research, or why this is not applicable." />
               <Field label="Budget justification" value={proposal.budget_justification} onChange={(v:string)=>update("budget_justification",v)} area />
               <Field label="Risks, constraints and mitigation" value={proposal.risks} onChange={(v:string)=>update("risks",v)} area />
-              <button onClick={saveProposal} disabled={busy} className="rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950 disabled:opacity-50">{busy ? "Saving…" : saved ? "Update saved concept note" : "Save concept note"}</button>
+              <button onClick={downloadConceptNote} className="rounded-xl border border-cyan-300 px-5 py-3 text-sm font-black text-cyan-200 hover:bg-cyan-300/10">Download Word (.docx)</button><button onClick={saveProposal} disabled={busy} className="rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950 disabled:opacity-50">{busy ? "Saving…" : saved ? "Save changes to Research Compass" : "Save to Research Compass"}</button>
               {saved && <span className="ml-3 text-xs text-emerald-300">Saved in your private workspace</span>}
             </div>
           </div>
