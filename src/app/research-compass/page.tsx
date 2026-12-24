@@ -214,7 +214,7 @@ export default function HUBResearchCompassPage() {
       let raw="";
       if(name.endsWith(".pdf")){
         const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
-        const pdf=await pdfjs.getDocument({data:new Uint8Array(await conceptFile.arrayBuffer()),useWorkerFetch:false,isEvalSupported:false}).promise;
+        const pdf=await pdfjs.getDocument({data:new Uint8Array(await conceptFile.arrayBuffer()),useWorkerFetch:false}).promise;
         const pages:string[]=[];
         for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n);const c=await pg.getTextContent();pages.push(c.items.map((x:any)=>"str" in x?x.str:"").join(" "));}
         raw=pages.join("\n\n");
