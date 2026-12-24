@@ -33,7 +33,8 @@ const mandatoryChecks = [
   { id: "sample", label: "The target population, sampling frame, recruitment method and sample size rationale are specified.", group: "Sampling and power" },
   { id: "measure", label: "Constructs, variables and operational definitions are clear; instruments or data sources are appropriate.", group: "Measurement quality" },
   { id: "analysis", label: "Each objective or research question is mapped to variables, data and a suitable analysis technique.", group: "Analysis strategy" },
-  { id: "ethics", label: "Validity, reliability / trustworthiness, bias, confounding and key limitations are considered.", group: "Validity and bias" },\n  { id: "ethics", label: "Ethics, consent, privacy, data security and governance are addressed.", group: "Research integrity" },
+  { id: "validity", label: "Validity, reliability / trustworthiness, bias, confounding and key limitations are considered.", group: "Validity and bias" },
+  { id: "ethics", label: "Ethics, consent, privacy, data security and governance are addressed.", group: "Research integrity" },
   { id: "impact", label: "Expected outputs and their potential use are clearly explained.", group: "Value and feasibility" },
   { id: "delivery", label: "The timeline, resources, access to data / participants, budget and risks are realistic.", group: "Value and feasibility" },
 ];
