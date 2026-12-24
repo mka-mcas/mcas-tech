@@ -24,7 +24,13 @@ function makeDocx(files:{name:string;data:string}[]) {
   }
   const centralSize=central.reduce((n,b)=>n+b.length,0);
   const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
-  return new Blob([...chunks,...central,end],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+  const parts=[...chunks,...central,end];
+  const totalSize=parts.reduce((n,part)=>n+part.length,0);
+  const archiveBuffer=new ArrayBuffer(totalSize);
+  const archive=new Uint8Array(archiveBuffer);
+  let cursor=0;
+  for(const part of parts){ archive.set(part,cursor); cursor+=part.length; }
+  return new Blob([archiveBuffer],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
 function wordParagraph(text:string, style="") {
   const safe=xmlEscape(text);
