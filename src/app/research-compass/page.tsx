@@ -47,7 +47,8 @@ const defencePrompts = [
   "Why is the proposed sample, instrument or data source appropriate?",
   "What are the main methodological limitations, biases or implementation risks?",
   "How will the findings be translated into a practical solution, policy input or programme improvement?",
-  "How does the proposal contribute to KITARA, or what is the justification if it does not?",
+  "Which specific KITARA objective or outcome does this support, or which recognised outside-KITARA rationale applies?",
+  "What evidence shows the problem is significant, and what does this add beyond existing programmes, studies or services?",
   "What can realistically be delivered within the proposed duration and budget?",
   "What preliminary evidence, partnerships or access arrangements demonstrate feasibility?",
 ];
@@ -70,6 +71,8 @@ export default function HUBResearchCompassPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [strategicChecks, setStrategicChecks] = useState<Record<string, boolean>>({});
+  const [outsideReason, setOutsideReason] = useState("");
   const [uploadType, setUploadType] = useState("scientific");
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -77,6 +80,18 @@ export default function HUBResearchCompassPage() {
 
   const score = Object.values(checks).filter(Boolean).length;
   const completion = Math.round((score / mandatoryChecks.length) * 100);
+  const strategicCriteria = [
+    { id: "problem_significance", label: "The road safety problem, affected population/system, setting and significance are clearly established." },
+    { id: "evidence_need", label: "Current data, local evidence, previous findings or credible literature demonstrate the need." },
+    { id: "strategic_link", label: "The proposal identifies a specific connection to KITARA, HUB priorities, MIROS/MOT needs or national road safety priorities." },
+    { id: "outside_rationale", label: "Where the proposal is outside KITARA, a defensible rationale is stated." },
+    { id: "knowledge_gap", label: "A specific knowledge, practice or policy gap is identified." },
+    { id: "added_value", label: "The added value beyond existing programmes, studies or services is explained." },
+    { id: "contribution", label: "The expected contribution to knowledge, policy, practice, technology, programme delivery or road safety is clear." },
+    { id: "users", label: "Intended users, beneficiaries or partners and the likely use of findings are identified." },
+  ];
+  const strategicScore = strategicCriteria.filter(c => strategicChecks[c.id]).length;
+  const strategicCompletion = Math.round((strategicScore / strategicCriteria.length) * 100);
 
   useEffect(() => {
     if (user) loadReferences();
@@ -151,7 +166,7 @@ export default function HUBResearchCompassPage() {
     const status = completion >= 80 && unanswered === 0 ? "ready_for_human_review" : "needs_revision";
     const { error } = await getSupabaseClient().from("hub_rc_assessments").insert({
       proposal_id: proposalId, owner_id: user.id,
-      strategic_assessment: { kitara_relationship: proposal.kitara_relationship, strategic_justification: proposal.strategic_justification, note: "Self-reported by researcher; not an automated policy-alignment determination." },
+      strategic_assessment: { kitara_relationship: proposal.kitara_relationship, outside_kitara_rationale: outsideReason, strategic_justification: proposal.strategic_justification, criteria: strategicChecks, completed: Object.keys(strategicChecks).length, met: strategicScore, total: strategicCriteria.length, completion_percentage: strategicCompletion, note: "Self-reported by researcher; not an automated policy-alignment determination. Verify against the current authoritative guiding documents." },
       scientific_assessment: { checks, completed: Object.keys(checks).length, passed: score, total: mandatoryChecks.length, completion_percentage: completion },
       feasibility_assessment: { budget_justification: proposal.budget_justification, timeline: proposal.timeline, risks: proposal.risks },
       defence_questions: defencePrompts, overall_status: status,
@@ -208,16 +223,18 @@ export default function HUBResearchCompassPage() {
         </section>}
 
         {tab === "compass" && <section className="grid gap-6 lg:grid-cols-[1fr_.8fr]">
-          <Panel title="Strategic alignment statement"><p className="mb-4 text-sm text-slate-300">KITARA is the default strategic reference for HUB research. A proposal may sit outside KITARA where there is a clear and defensible national, institutional, scientific or emerging-risk rationale.</p>
+          <Panel title="Strategic relevance and justification"><p className="mb-4 text-sm text-slate-300">Strategic alignment is the default; justified flexibility is the exception. Demonstrate why the problem matters, why the work is needed now, and what value it adds beyond existing programmes, studies or services.</p>
             <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400">How does this proposal relate to KITARA?</label><select value={proposal.kitara_relationship||""} onChange={e=>update("kitara_relationship",e.target.value)} className="mb-4 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm"><option value="">Select relationship</option><option value="direct">Directly contributes to KITARA</option><option value="supporting">Provides evidence, tools or evaluation supporting KITARA</option><option value="indirect">Indirectly supports KITARA objectives</option><option value="outside">Outside KITARA – justification required</option></select>
-            <Field label="Explain the strategic contribution" value={proposal.strategic_justification} onChange={(v:string)=>update("strategic_justification",v)} area hint="Identify the community, road safety issue, intended programme outcome or strategic need. Avoid simply repeating the word KITARA." />
+            {proposal.kitara_relationship==="outside" && <><label className="mb-2 mt-3 block text-xs font-bold uppercase tracking-wider text-amber-200">Primary justification for research outside KITARA</label><select value={outsideReason} onChange={e=>setOutsideReason(e.target.value)} className="mb-4 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm"><option value="">Select a defensible rationale</option><option value="National or institutional need">National or institutional need (MOT / MIROS requirement)</option><option value="Emerging road safety issue">Emerging or escalating road safety issue</option><option value="Scientific opportunity">Scientific opportunity (knowledge, methods or HUB capability)</option><option value="Institutional commitment">Institutional commitment (partnership, commissioned work or obligation)</option></select></>}
+            <Field label="Strategic contribution and justification" value={proposal.strategic_justification} onChange={(v:string)=>update("strategic_justification",v)} area hint="Identify the specific KITARA objective or intended outcome; or explain the national/institutional need, emerging risk, scientific opportunity or institutional commitment. State the intended contribution." />
+            <div className="mt-6 border-t border-slate-800 pt-5"><h3 className="text-sm font-bold text-cyan-300">Strategic relevance self-check</h3><p className="mb-3 mt-1 text-xs text-slate-400">Tick only when the concept note contains a defensible explanation or supporting evidence. These are prompts, not automatic policy verification.</p><div className="space-y-2">{strategicCriteria.map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!strategicChecks[c.id]} onChange={e=>setStrategicChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div><p className="mt-3 text-xs text-slate-400">{strategicScore}/{strategicCriteria.length} relevance criteria marked complete ({strategicCompletion}%). This is not a pass/fail score.</p></div>
             <button onClick={saveProposal} disabled={busy} className="mt-4 rounded-xl bg-cyan-300 px-5 py-3 text-sm font-black text-slate-950">Save strategic statement</button>
           </Panel>
-          <Panel title="Mandatory strategic foundation"><p className="mb-3 text-sm text-slate-300">These references are required for proposal alignment checks. The document itself and its exact provisions must be verified before formal assessment.</p><div className="space-y-3">{refs.filter(r=>r.is_core).map(r=><div key={r.id} className="rounded-xl border border-slate-700 p-3"><p className="text-sm font-semibold">{r.title}</p><p className="mt-1 text-xs text-slate-400">{r.issuing_body} · {r.version_label||"Version to verify"}</p><span className={`mt-2 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${r.verification_status==="verified"?"bg-emerald-950 text-emerald-300":"bg-amber-950 text-amber-200"}`}>{r.verification_status==="verified"?"Verified source":"Verification / file required"}</span></div>)}</div></Panel>
+          <Panel title="Guiding document requirements"><p className="mb-3 text-sm text-slate-300">The HUB Research Strategic Direction 2027 is the primary guidance for this MVP. The strategic check reflects sections 1–7 and Part A, especially A2 (pages 2–6). DPN, PKJRM and other policy sources should be cited where relevant; do not claim alignment without identifying the specific priority.</p><div className="space-y-3">{refs.filter(r=>r.is_core).map(r=><div key={r.id} className="rounded-xl border border-slate-700 p-3"><p className="text-sm font-semibold">{r.title}</p><p className="mt-1 text-xs text-slate-400">{r.issuing_body} · {r.version_label||"Version to verify"}</p><span className={`mt-2 inline-block rounded-full px-2 py-1 text-[10px] font-bold ${r.verification_status==="verified"?"bg-emerald-950 text-emerald-300":"bg-amber-950 text-amber-200"}`}>{r.verification_status==="verified"?"Verified source":"Verification / file required"}</span></div>)}</div></Panel>
         </section>}
 
         {tab === "quality" && <section className="grid gap-6 lg:grid-cols-[1fr_300px]">
-          <Panel title="Methodology health check"><p className="mb-5 text-sm text-slate-300">This check focuses on the internal logic of the proposed method. Do not tick an item merely because it is mentioned: the justification must be appropriate and defensible. It is a structured screening aid, not a substitute for specialist review.</p><div className="space-y-4">{["Research rationale","Design coherence","Sampling and power","Measurement quality","Analysis strategy","Validity and bias","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
+          <Panel title="Methodology health check"><p className="mb-5 text-sm text-slate-300">This check focuses on the internal logic of the proposed method. The strategic relevance assessment is separate: a proposal can be important but methodologically weak, or methodologically sound but strategically peripheral. Do not tick an item merely because it is mentioned: the justification must be appropriate and defensible. It is a structured screening aid, not a substitute for specialist review.</p><div className="space-y-4">{["Research rationale","Design coherence","Sampling and power","Measurement quality","Analysis strategy","Validity and bias","Research integrity","Value and feasibility"].map(group=><div key={group}><h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">{group}</h3><div className="space-y-2">{mandatoryChecks.filter(c=>c.group===group).map(c=><label key={c.id} className="flex cursor-pointer gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-sm text-slate-200"><input type="checkbox" checked={!!checks[c.id]} onChange={e=>setChecks(p=>({...p,[c.id]:e.target.checked}))} className="mt-1 accent-cyan-300"/><span>{c.label}</span></label>)}</div></div>)}</div></Panel>
           <Panel title="Methodology readiness"><div className="text-5xl font-black text-cyan-300">{score}<span className="text-xl text-slate-500">/{mandatoryChecks.length}</span></div><p className="mt-2 text-sm text-slate-300">{completion}% of checklist items marked complete</p><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700"><div className="h-full bg-cyan-300" style={{width:completion+"%"}}/></div><p className="mt-4 text-xs leading-5 text-slate-400">A checked item is a researcher declaration, not independently verified evidence. Critical weaknesses in sampling, measurement or analysis should be resolved before defence, even if the overall percentage is high.</p><button onClick={saveSelfAssessment} disabled={busy||!proposalId} className="mt-5 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-black text-slate-950 disabled:opacity-40">Save methodology health check</button>{!proposalId&&<p className="mt-2 text-xs text-amber-200">Save your proposal first.</p>}</Panel>
         </section>}
 
