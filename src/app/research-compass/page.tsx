@@ -145,7 +145,11 @@ export default function HUBResearchCompassPage() {
   const [extractionNotes, setExtractionNotes] = useState<string[]>([]);
   const [sourceDocumentPath, setSourceDocumentPath] = useState<string | null>(null);
 
-  const autoAssessment = scoreResearchCompass(proposal);\n  const steps = [["workspace","01 · Proposal"],["compass","02 · Strategic assessment"],["quality","03 · Methodology"],["references","04 · References"],["defence","05 · Defence"]];\n  const stepIndex = steps.findIndex(([id]) => id === tab);\n  const goStep = (index:number) => setTab(steps[Math.max(0,Math.min(steps.length-1,index))][0]);\n  const score = Object.values(checks).filter(Boolean).length;
+  const autoAssessment = scoreResearchCompass(proposal);
+  const steps = [["workspace","01 · Proposal"],["compass","02 · Strategic assessment"],["quality","03 · Methodology"],["references","04 · References"],["defence","05 · Defence"]];
+  const stepIndex = steps.findIndex(([id]) => id === tab);
+  const goStep = (index:number) => setTab(steps[Math.max(0,Math.min(steps.length-1,index))][0]);
+  const score = Object.values(checks).filter(Boolean).length;
   const completion = Math.round((score / mandatoryChecks.length) * 100);
   const strategicCriteria = [
     { id: "problem_significance", label: "The road safety problem, affected population/system, setting and significance are clearly established." },
