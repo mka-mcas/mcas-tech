@@ -77,6 +77,10 @@ export default function HUBResearchCompassPage() {
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [conceptFile, setConceptFile] = useState<File | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [extractionNotes, setExtractionNotes] = useState<string[]>([]);
+  const [sourceDocumentPath, setSourceDocumentPath] = useState<string | null>(null);
 
   const score = Object.values(checks).filter(Boolean).length;
   const completion = Math.round((score / mandatoryChecks.length) * 100);
@@ -200,6 +204,42 @@ export default function HUBResearchCompassPage() {
     setUploading(false);
   }
 
+  async function extractConceptNote() {
+    if(!conceptFile||!user){setMessage("Choose a PDF or Word concept note first.");return;}
+    const name=conceptFile.name.toLowerCase();
+    if(!name.endsWith(".pdf")&&!name.endsWith(".docx")){setMessage("Please use a PDF or .docx file.");return;}
+    if(conceptFile.size>20*1024*1024){setMessage("File exceeds the 20 MB limit.");return;}
+    setExtracting(true);setMessage("");setExtractionNotes([]);
+    try{
+      let raw="";
+      if(name.endsWith(".pdf")){
+        const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
+        const pdf=await pdfjs.getDocument({data:new Uint8Array(await conceptFile.arrayBuffer()),useWorkerFetch:false,isEvalSupported:false}).promise;
+        const pages:string[]=[];
+        for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n);const c=await pg.getTextContent();pages.push(c.items.map((x:any)=>"str" in x?x.str:"").join(" "));}
+        raw=pages.join("\n\n");
+      }else{
+        const mammoth=await import("mammoth/mammoth.browser");
+        raw=(await mammoth.extractRawText({arrayBuffer:await conceptFile.arrayBuffer()})).value||"";
+      }
+      const text=raw.replace(/\r/g,"\n").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim();
+      if(text.length<80)throw new Error("Very little text extracted. This may be a scanned PDF; use OCR or enter manually.");
+      const section=(re:RegExp[])=>{const a=text.split(/\n/).map(x=>x.trim()).filter(Boolean);const i=a.findIndex(x=>re.some(y=>y.test(x)));if(i<0)return "";const out:string[]=[];for(let j=i+1;j<a.length;j++){if(/^(A[1-8]\b|[1-8]\.\s|(?:CHAPTER|SECTION)\s+[A-Z0-9])/i.test(a[j]))break;out.push(a[j]);if(out.join(" ").length>3500)break;}return out.join("\n").slice(0,5000).trim();};
+      const list=(re:RegExp[])=>{const v=section(re);return v?v.split(/\n|(?<=[.;])\s+/).map(x=>x.trim()).filter(Boolean).slice(0,12):[];};
+      const mapped:any={title:text.split(/\n/).find(x=>x.length>8&&x.length<180)||conceptFile.name.replace(/\.(pdf|docx)$/i,""),research_problem:section([/problem statement/i,/background and problem/i]),rationale:section([/rationale/i,/research gap/i,/justification/i]),overall_aim:section([/research aim/i,/overall aim/i]),methodology:section([/methodology/i,/research methods/i,/study design/i]),study_population:section([/study population/i,/target population/i,/study setting/i]),sampling:section([/sampling strategy/i,/sample size/i,/sampling method/i]),instruments:section([/research instrument/i,/data collection instrument/i,/measures and instruments/i]),analysis_plan:section([/data analysis/i,/analysis plan/i,/statistical analysis/i]),ethics:section([/ethical consideration/i,/research ethics/i,/consent and confidentiality/i]),expected_contribution:section([/expected contribution/i,/significance of the study/i]),budget_justification:section([/budget justification/i,/budget rationale/i]),risks:section([/risk and mitigation/i,/project risks/i]),objectives:list([/research objectives/i,/^objectives$/i,/specific objectives/i]),research_questions:list([/research questions/i,/^questions$/i,/hypotheses/i]),outputs:list([/expected outputs/i,/deliverables/i,/research outputs/i]),timeline:list([/timeline/i,/work plan/i,/project schedule/i])};
+      const next={...emptyProposal,...proposal};let count=0;Object.entries(mapped).forEach(([k,v]:any)=>{if(Array.isArray(v)?v.length:String(v||"").length){next[k]=v;count++;}});
+      setProposal(next);setProposalId(null);setSaved(false);setExtractionNotes(["Extraction may miss tables, scanned pages, diagrams and formatting.","Only recognisable headings were mapped; blank fields need manual completion.","Review all populated fields against the original before saving."]);setMessage("Mapped "+count+" fields. Review the draft before saving.");
+    }catch(e:any){setMessage("Extraction failed: "+(e?.message||"Unsupported or damaged document."));}
+    setExtracting(false);
+  }
+  async function uploadConceptOriginal(){
+    if(!user||!conceptFile)return;
+    const safe=conceptFile.name.replace(/[^a-zA-Z0-9._-]/g,"_");const path=user.id+"/concept-notes/"+Date.now()+"-"+safe;
+    const {error}=await getSupabaseClient().storage.from("hub-research-compass").upload(path,conceptFile,{contentType:conceptFile.type,upsert:false});
+    if(error){setMessage("Original upload failed: "+error.message);return;}
+    setSourceDocumentPath(path);setMessage("Original concept note stored in your private account storage.");
+  }
+
   async function saveSelfAssessment() {
     if (!user || !proposalId) { setMessage("Save your concept note first, then record the self-assessment."); return; }
     setBusy(true);
@@ -240,6 +280,14 @@ export default function HUBResearchCompassPage() {
         {tab === "workspace" && <section className="grid gap-6 lg:grid-cols-[1.5fr_.8fr]">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 md:p-7">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs uppercase tracking-widest text-cyan-300">Concept note builder</p><h2 className="mt-1 text-2xl font-bold">Develop your proposal</h2></div><button onClick={loadMyProposal} disabled={busy} className="rounded-lg border border-slate-600 px-3 py-2 text-xs">Load latest saved</button></div>
+            <div className="mb-6 rounded-2xl border border-cyan-900 bg-cyan-950/20 p-4">
+              <h3 className="text-sm font-bold text-cyan-200">Start from an existing concept note</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-400">Upload a text-readable PDF or Word (.docx). Compass extracts text and maps recognisable sections into the form. Manual entry remains available.</p>
+              <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e=>{setConceptFile(e.target.files?.[0]||null);setSourceDocumentPath(null);}} className="mt-3 block w-full text-xs text-slate-300"/>
+              <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={extractConceptNote} disabled={!conceptFile||extracting} className="rounded-lg bg-cyan-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-40">{extracting?"Extracting…":"Extract and map concept note"}</button><button type="button" onClick={uploadConceptOriginal} disabled={!conceptFile||!!sourceDocumentPath} className="rounded-lg border border-slate-600 px-4 py-2 text-xs font-bold text-slate-200 disabled:opacity-40">{sourceDocumentPath?"Original uploaded":"Store original document"}</button></div>
+              {sourceDocumentPath&&<p className="mt-2 text-xs text-emerald-300">Original stored privately.</p>}
+              {extractionNotes.length>0&&<ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-amber-200">{extractionNotes.map((n,i)=><li key={i}>{n}</li>)}</ul>}
+            </div>
             <div className="space-y-5">
               <h3 className="border-b border-slate-800 pb-2 text-sm font-bold text-cyan-300">A1 · Project identification</h3>
               <Field label="Working research title" value={proposal.title} onChange={(v:string)=>update("title",v)} placeholder="Specific title reflecting population, issue and setting" />
