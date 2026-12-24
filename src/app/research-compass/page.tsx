@@ -261,7 +261,7 @@ export default function HUBResearchCompassPage() {
   }
 
   if (authLoading) return <main className="min-h-screen bg-[#07111f] text-slate-100 p-10">Loading HUB Research Compass…</main>;
-  if (!user) return <main className="min-h-screen bg-[#07111f] text-slate-100 px-6 py-24"><div className="mx-auto max-w-xl rounded-3xl border border-slate-700 bg-slate-900 p-8"><p className="text-xs font-bold uppercase tracking-[.25em] text-cyan-300">MIROS · HUB Centre</p><h1 className="mt-3 text-3xl font-bold">HUB Research Compass</h1><p className="mt-3 text-slate-300">Sign in through the existing MCAS portal to access your private proposal workspace and reference uploads.</p><a className="mt-6 inline-block rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950" href="/auth/login">Sign in to continue</a></div></main>;
+  if (!user) return <main className="min-h-screen bg-[#07111f] text-slate-100 px-6 py-24"><div className="mx-auto max-w-xl rounded-3xl border border-slate-700 bg-slate-900 p-8"><p className="text-xs font-bold uppercase tracking-[.25em] text-cyan-300">MIROS · HUB Centre</p><h1 className="mt-3 text-3xl font-bold">HUB Research Compass</h1><p className="mt-3 text-slate-300">Sign in through the existing MCAS portal to access your private proposal workspace and reference uploads.</p><a className="mt-6 inline-block rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950" href="/auth/login?next=%2Fresearch-compass">Sign in to continue</a></div></main>;
 
   return (
     <main className="min-h-screen bg-[#07111f] px-4 pb-20 pt-28 text-slate-100 md:px-8">
