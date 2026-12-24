@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 
 // Supabase is created only in the browser at submit time.
@@ -9,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   
   // Interactive form states
   const [email, setEmail] = useState('');
@@ -41,8 +42,10 @@ export default function LoginPage() {
       if (error) {
         setErrorMessage(error.message);
       } else if (data?.user) {
-        // Redirect cleanly straight to your private learning console upon verification
-        router.push('/reader');
+        // Return users to the page that initiated sign-in; default to the existing reader.
+        const requestedNext = searchParams.get('next');
+        const safeNext = requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/reader';
+        router.replace(safeNext);
       }
     } catch (err) {
       setErrorMessage('An unexpected system error occurred during authentication.');
