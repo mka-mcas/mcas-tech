@@ -205,9 +205,10 @@ export default function HUBResearchCompassPage() {
     setBusy(true);
     const unanswered = mandatoryChecks.length - Object.keys(checks).length;
     const strategicUnanswered = strategicCriteria.length - Object.keys(strategicChecks).length;
+    const designUnanswered = activeDesignChecks.length - activeDesignChecks.filter(c => Object.prototype.hasOwnProperty.call(checks, c.id)).length;
     const totalMethodChecks = mandatoryChecks.length + activeDesignChecks.length;
     const methodCompletion = Math.round(((score + designScore) / totalMethodChecks) * 100);
-    const status = methodCompletion >= 75 && unanswered === 0 && strategicUnanswered === 0 && strategicCompletion >= 75 ? "ready_for_human_review" : "needs_revision";
+    const status = methodCompletion >= 75 && unanswered === 0 && designUnanswered === 0 && strategicUnanswered === 0 && strategicCompletion >= 75 ? "ready_for_human_review" : "needs_revision";
     const { error } = await getSupabaseClient().from("hub_rc_assessments").insert({
       proposal_id: proposalId, owner_id: user.id,
       strategic_assessment: { kitara_relationship: proposal.kitara_relationship, outside_kitara_rationale: outsideReason, strategic_justification: proposal.strategic_justification, criteria: strategicChecks, completed: Object.keys(strategicChecks).length, met: strategicScore, total: strategicCriteria.length, completion_percentage: strategicCompletion, note: "Self-reported by researcher; not an automated policy-alignment determination. Verify against the current authoritative guiding documents." },
@@ -271,7 +272,7 @@ export default function HUBResearchCompassPage() {
               <Field label="Expected outputs and intended use" value={(proposal.outputs||[]).join("\n")} onChange={(v:string)=>update("outputs",v.split("\n"))} area hint="One output per line: report, dataset, instrument, intervention, policy input, publication, etc." />
               <Field label="Timeline / milestones" value={(proposal.timeline||[]).join("\n")} onChange={(v:string)=>update("timeline",v.split("\n"))} area hint="One milestone per line." />
               <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A6 · Work plan and feasibility</h3>
-              <Field label="Work plan (activity, target month/date, responsible person, evidence of completion)" value={JSON.stringify(proposal.work_plan||[],null,2)} onChange={(v:string)=>{try{update("work_plan",JSON.parse(v||"[]"))}catch{update("work_plan",[])}}} area hint="Suggested milestones: protocol, ethics/access, pilot, data collection, analysis, draft output, final report and closure." />
+              <Field label="Work plan (activity, target month/date, responsible person, evidence of completion)" value={(proposal.work_plan||[]).join("\\n")} onChange={(v:string)=>update("work_plan",v.split("\\n").filter(Boolean))} area hint="Suggested milestones: protocol, ethics/access, pilot, data collection, analysis, draft output, final report and closure." />
               <h3 className="border-b border-slate-800 pb-2 pt-3 text-sm font-bold text-cyan-300">A7 · Outputs, outcomes and impact</h3>
               <Field label="Outcomes (who will use outputs and what may change?)" value={proposal.outcomes} onChange={(v:string)=>update("outcomes",v)} area />
               <Field label="Longer-term impact (plausible contribution)" value={proposal.impact} onChange={(v:string)=>update("impact",v)} area />
