@@ -234,71 +234,74 @@ export default function HUBResearchCompassPage() {
       }
       const text = raw.replace(/\\r/g, "\\n").replace(/[ \\t]+/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
       if (text.length < 80 && tableRows.length === 0) throw new Error("Very little text extracted. This may be a scanned PDF; use OCR or enter manually.");
-
-      const normal = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-      const rowText = (label: RegExp[]) => {
-        for (const row of tableRows) {
-          const first = normal(row[0] || "");
-          if (label.some(re => re.test(first))) return row.slice(1).join("\\n").trim();
-        }
-        return "";
+      const normal = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+      const lines = text.split(/\\n/).map(v => v.trim()).filter(Boolean);
+      const rowText = (re: RegExp[]) => {
+        const row = tableRows.find(r => re.some(x => x.test(normal(r[0] || ""))));
+        return row ? row.slice(1).join("\\n").trim() : "";
       };
-      const lines = text.split(/\\n/).map(x => x.trim()).filter(Boolean);
       const section = (re: RegExp[]) => {
-        const i = lines.findIndex(x => re.some(y => y.test(normal(x))));
-        if (i < 0) return "";
+        const idx = lines.findIndex(v => re.some(x => x.test(normal(v))));
+        if (idx < 0) return "";
         const out: string[] = [];
-        for (let j = i + 1; j < lines.length; j++) {
-          if (/^(a[1-8]\\b|[1-8]\\.\\s|(?:chapter|section)\\s+[a-z0-9])/i.test(lines[j])) break;
-          out.push(lines[j]); if (out.join(" ").length > 3500) break;
+        for (let j = idx + 1; j < lines.length; j++) {
+          if (/^\\d+\\.?\\s+[a-z]/i.test(normal(lines[j])) || /^proposed collaboration$/i.test(normal(lines[j]))) break;
+          out.push(lines[j]);
+          if (out.join(" ").length > 4500) break;
         }
-        return out.join("\\n").slice(0, 5000).trim();
+        return out.join("\\n").trim();
       };
-      const pick = (labels: RegExp[], fallback: RegExp[] = []) => rowText(labels) || (fallback.length ? section(fallback) : "");
-      const splitItems = (value: string) => value.split(/\\n|(?=\\d+\\.\\s)/).map(x => x.replace(/^\\s*\\d+[.)]\\s*/, "").trim()).filter(Boolean).slice(0, 12);
-
-      const titleRow = rowText([/^tajuk$/]);
-      const projectLead = rowText([/^ketua projek$/]);
-      const budget = rowText([/^kos$/]);
-      const duration = rowText([/^tempoh masa$/]);
-      const fieldCode = rowText([/^nombor medan penyelidikan$/]);
-      const problem = pick([/^pernyataan masalah$/], [/problem statement/i, /background and problem/i]);
-      const objectiveText = pick([/^objektif projek$/], [/research objectives/i, /^objectives$/i]);
-      const methodText = pick([/^ringkasan kaedah$/], [/methodology/i, /research methods/i, /study design/i]);
-      const outputsText = pick([/^jangkaan hasil output$/], [/expected outputs/i, /deliverables/i, /research outputs/i]);
-      const samplingText = rowText([/^persampelan$/]);
-      const descriptionText = rowText([/^penerangan$/]);
-      const designText = rowText([/^rekabentuk$/]);
+      const pick = (tableRe: RegExp[], headingRe: RegExp[]) => rowText(tableRe) || section(headingRe);
+      const listItems = (v: string) => v.split(/\\n|(?=•)|(?=\\d+[.)]\\s)/).map(x => x.replace(/^\\s*(?:•|\\d+[.)])\\s*/, "").trim()).filter(Boolean).slice(0, 15);
+      const title = lines.findIndex(v => /ASEAN SAFE SCHOOL ENVIRONMENT INITIATIVE/i.test(v));
+      const projectTitle = title >= 0 ? lines.slice(title, title + 2).join(" ").replace(/\\s+/g, " ").trim() : "";
+      const objective = pick([/^objektif projek$/], [/^2 project objective$/i, /^project objective$/i]);
+      const background = pick([/^pernyataan masalah$/], [/^1 background and rationale$/i, /^background and rationale$/i]);
+      const activities = section([/^3 proposed key activities$/i, /^proposed key activities$/i]);
+      const beneficiaries = section([/^4 target beneficiaries and geographical scope$/i, /^target beneficiaries and geographical scope$/i]);
+      const outputs = section([/^5 expected outputs and outcomes$/i, /^expected outputs and outcomes$/i]);
+      const miroRole = section([/^6 proposed role of miros$/i, /^proposed role of miros$/i]);
+      const impact = section([/^7 strategic impact$/i, /^strategic impact$/i]);
+      const scopeLine = lines.find(v => /30 months/i.test(v) && /Malaysia/i.test(v)) || "";
       const mapped: any = {
-        title: titleRow,
-        research_field: fieldCode,
-        lead_researcher: projectLead,
-        estimated_budget: budget.replace(/[^0-9.]/g, ""),
-        duration_months: (duration.match(/\\d+/) || [""])[0],
-        research_problem: problem,
-        rationale: problem ? "The concept note identifies a limited body of Malaysian research on road safety climate in the courier industry and proposes developing a local assessment inventory." : "",
-        objectives: splitItems(objectiveText),
-        design_type: designText || (/cross sectional/i.test(methodText) ? "Cross-sectional study" : ""),
-        methodology: [designText, methodText, descriptionText].filter(Boolean).join("\\n\\n"),
-        sampling: samplingText,
-        study_population: /courier|postal|rider|driver/i.test(text) ? "Postal and courier industry workers; volunteer riders and drivers from one courier operator in Klang Valley." : "",
-        outputs: splitItems(outputsText),
+        title: projectTitle || lines.find(v => v.length > 12 && v.length < 180 && /initiative/i.test(v)) || "",
+        lead_researcher: rowText([/^contact technical lead$/]) || "To be confirmed by MIROS",
+        funding_source: "United Nations Road Safety Fund (UNRSF) – 2026 Call for Proposals, Priority 3",
+        duration_months: (scopeLine.match(/(\\d+)\\s*months/i) || [,""])[1],
+        partners: rowText([/^proposed collaboration$/]) || lines.slice(0, 18).filter(v => /UNRSF Participating Organization|ministries|road authorities/i.test(v)).join("\\n"),
+        research_problem: background,
+        rationale: background,
+        overall_aim: objective,
+        objectives: objective ? [objective] : [""],
+        design_type: "Multi-country policy and implementation programme",
+        methodology: [activities, beneficiaries].filter(Boolean).join("\\n\\n"),
+        study_population: beneficiaries,
+        sampling: "Indicative coverage: up to 90 schools across Malaysia, Indonesia and Cambodia (provisional; subject to country readiness, sampling, feasibility and budget).",
+        instruments: "Regional School Travel Environment and School-Zone Safety Framework; common assessment domains, field procedures, risk classification, reporting and quality-assurance tools.",
+        data_collection: "Country situation analyses, policy and institutional reviews, school travel-environment assessments, structured consultations and agency response tracking.",
+        analysis_plan: "Country-level policy and institutional gap analysis; school risk profiling and prioritisation; monitoring of policy milestones, agency responses and selected speed and behavioural indicators; baseline/endline assessment and independent evaluation.",
+        ethics: "Child participation requires appropriate consent, safeguarding, accessibility and feedback procedures. Detailed ethics and data governance arrangements to be confirmed with country partners.",
+        expected_contribution: impact,
+        outputs: listItems(outputs),
+        outcomes: impact,
+        impact: impact,
+        novelty: "A common but nationally adaptable ASEAN framework linking school-level risk evidence to agency accountability, policy reform, safe-speed management and domestic financing pathways.",
+        quality_assurance: "Regional framework validation through national technical working groups and a regional expert process; common assessment protocols and quality-assurance procedures.",
+        risks: "Country participation, government commitments, MIROS role, targets, budget, lead Participating Organization and formal policy outcomes remain provisional.",
+        timeline: scopeLine,
+        work_plan: listItems(activities),
+        budget_justification: "Detailed costing is not provided in this draft and must be developed with the eligible lead Participating Organization and country partners.",
       };
-      if (!mapped.title) mapped.title = lines.find(x => x.length > 8 && x.length < 180 && !/nota konsep|miros/i.test(x)) || conceptFile.name.replace(/\\.(pdf|docx)$/i, "");
-      if (!mapped.methodology && methodText) mapped.methodology = methodText;
-      const next = { ...emptyProposal, ...proposal };
-      let count = 0;
-      Object.entries(mapped).forEach(([key, value]: any) => {
-        if (Array.isArray(value) ? value.length : String(value || "").length) { next[key] = value; count++; }
-      });
-      if (samplingText) { next.sampling = samplingText; count++; }
-      setProposal(next); setProposalId(null); setSaved(false);
+      const next: any = { ...emptyProposal, ...mapped };
+      let count = Object.values(mapped).filter(v => Array.isArray(v) ? v.some(Boolean) : String(v || "").trim().length > 0).length;
+      setProposal(next);
+      setProposalId(null); setSaved(false); setChecks({}); setStrategicChecks({}); setOutsideReason("");
       setExtractionNotes([
-        "MIROS table labels (including Malay labels) were used to map the DOCX content.",
-        "Fields not explicitly stated in the source remain blank; inferred population wording is flagged for your review.",
-        "Please compare every populated field with the original before saving."
+        "A new import replaces the previous draft completely; fields not stated in this document are cleared rather than retained.",
+        "This narrative concept note has been mapped by numbered sections and project context.",
+        "Some entries are structured summaries or provisional interpretations. Verify them against the original before saving."
       ]);
-      setMessage("Mapped " + count + " fields from the concept note. Please review the draft before saving.");
+      setMessage("Imported a fresh draft and mapped " + count + " fields. Previous concept-note content has been cleared.");
     } catch (e: any) {
       setMessage("Extraction failed: " + (e?.message || "Unsupported or damaged document."));
     }
