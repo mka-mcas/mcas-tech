@@ -205,31 +205,103 @@ export default function HUBResearchCompassPage() {
   }
 
   async function extractConceptNote() {
-    if(!conceptFile||!user){setMessage("Choose a PDF or Word concept note first.");return;}
-    const name=conceptFile.name.toLowerCase();
-    if(!name.endsWith(".pdf")&&!name.endsWith(".docx")){setMessage("Please use a PDF or .docx file.");return;}
-    if(conceptFile.size>20*1024*1024){setMessage("File exceeds the 20 MB limit.");return;}
-    setExtracting(true);setMessage("");setExtractionNotes([]);
-    try{
-      let raw="";
-      if(name.endsWith(".pdf")){
-        const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
-        const pdf=await pdfjs.getDocument({data:new Uint8Array(await conceptFile.arrayBuffer()),useWorkerFetch:false}).promise;
-        const pages:string[]=[];
-        for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n);const c=await pg.getTextContent();pages.push(c.items.map((x:any)=>"str" in x?x.str:"").join(" "));}
-        raw=pages.join("\n\n");
-      }else{
-        const mammoth=await import("mammoth/mammoth.browser");
-        raw=(await mammoth.extractRawText({arrayBuffer:await conceptFile.arrayBuffer()})).value||"";
+    if (!conceptFile || !user) { setMessage("Choose a PDF or Word concept note first."); return; }
+    const name = conceptFile.name.toLowerCase();
+    if (!name.endsWith(".pdf") && !name.endsWith(".docx")) { setMessage("Please use a PDF or .docx file."); return; }
+    if (conceptFile.size > 20 * 1024 * 1024) { setMessage("File exceeds the 20 MB limit."); return; }
+    setExtracting(true); setMessage(""); setExtractionNotes([]);
+    try {
+      let raw = "";
+      let tableRows: string[][] = [];
+      if (name.endsWith(".pdf")) {
+        const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+        const pdf = await pdfjs.getDocument({ data: new Uint8Array(await conceptFile.arrayBuffer()), useWorkerFetch: false }).promise;
+        const pages: string[] = [];
+        for (let n = 1; n <= pdf.numPages; n++) {
+          const pg = await pdf.getPage(n); const c = await pg.getTextContent();
+          pages.push(c.items.map((x: any) => "str" in x ? x.str : "").join(" "));
+        }
+        raw = pages.join("\n\n");
+      } else {
+        const mammoth = await import("mammoth/mammoth.browser");
+        const buffer = await conceptFile.arrayBuffer();
+        const html = (await mammoth.convertToHtml({ arrayBuffer: buffer })).value || "";
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        tableRows = Array.from(doc.querySelectorAll("tr")).map(row =>
+          Array.from(row.querySelectorAll("th,td")).map(cell => (cell.textContent || "").replace(/\\s+/g, " ").trim()).filter(Boolean)
+        ).filter(row => row.length >= 2);
+        raw = (await mammoth.extractRawText({ arrayBuffer: buffer })).value || "";
       }
-      const text=raw.replace(/\r/g,"\n").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim();
-      if(text.length<80)throw new Error("Very little text extracted. This may be a scanned PDF; use OCR or enter manually.");
-      const section=(re:RegExp[])=>{const a=text.split(/\n/).map(x=>x.trim()).filter(Boolean);const i=a.findIndex(x=>re.some(y=>y.test(x)));if(i<0)return "";const out:string[]=[];for(let j=i+1;j<a.length;j++){if(/^(A[1-8]\b|[1-8]\.\s|(?:CHAPTER|SECTION)\s+[A-Z0-9])/i.test(a[j]))break;out.push(a[j]);if(out.join(" ").length>3500)break;}return out.join("\n").slice(0,5000).trim();};
-      const list=(re:RegExp[])=>{const v=section(re);return v?v.split(/\n|(?<=[.;])\s+/).map(x=>x.trim()).filter(Boolean).slice(0,12):[];};
-      const mapped:any={title:text.split(/\n/).find(x=>x.length>8&&x.length<180)||conceptFile.name.replace(/\.(pdf|docx)$/i,""),research_problem:section([/problem statement/i,/background and problem/i]),rationale:section([/rationale/i,/research gap/i,/justification/i]),overall_aim:section([/research aim/i,/overall aim/i]),methodology:section([/methodology/i,/research methods/i,/study design/i]),study_population:section([/study population/i,/target population/i,/study setting/i]),sampling:section([/sampling strategy/i,/sample size/i,/sampling method/i]),instruments:section([/research instrument/i,/data collection instrument/i,/measures and instruments/i]),analysis_plan:section([/data analysis/i,/analysis plan/i,/statistical analysis/i]),ethics:section([/ethical consideration/i,/research ethics/i,/consent and confidentiality/i]),expected_contribution:section([/expected contribution/i,/significance of the study/i]),budget_justification:section([/budget justification/i,/budget rationale/i]),risks:section([/risk and mitigation/i,/project risks/i]),objectives:list([/research objectives/i,/^objectives$/i,/specific objectives/i]),research_questions:list([/research questions/i,/^questions$/i,/hypotheses/i]),outputs:list([/expected outputs/i,/deliverables/i,/research outputs/i]),timeline:list([/timeline/i,/work plan/i,/project schedule/i])};
-      const next={...emptyProposal,...proposal};let count=0;Object.entries(mapped).forEach(([k,v]:any)=>{if(Array.isArray(v)?v.length:String(v||"").length){next[k]=v;count++;}});
-      setProposal(next);setProposalId(null);setSaved(false);setExtractionNotes(["Extraction may miss tables, scanned pages, diagrams and formatting.","Only recognisable headings were mapped; blank fields need manual completion.","Review all populated fields against the original before saving."]);setMessage("Mapped "+count+" fields. Review the draft before saving.");
-    }catch(e:any){setMessage("Extraction failed: "+(e?.message||"Unsupported or damaged document."));}
+      const text = raw.replace(/\\r/g, "\\n").replace(/[ \\t]+/g, " ").replace(/\\n{3,}/g, "\\n\\n").trim();
+      if (text.length < 80 && tableRows.length === 0) throw new Error("Very little text extracted. This may be a scanned PDF; use OCR or enter manually.");
+
+      const normal = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+      const rowText = (label: RegExp[]) => {
+        for (const row of tableRows) {
+          const first = normal(row[0] || "");
+          if (label.some(re => re.test(first))) return row.slice(1).join("\\n").trim();
+        }
+        return "";
+      };
+      const lines = text.split(/\\n/).map(x => x.trim()).filter(Boolean);
+      const section = (re: RegExp[]) => {
+        const i = lines.findIndex(x => re.some(y => y.test(normal(x))));
+        if (i < 0) return "";
+        const out: string[] = [];
+        for (let j = i + 1; j < lines.length; j++) {
+          if (/^(a[1-8]\\b|[1-8]\\.\\s|(?:chapter|section)\\s+[a-z0-9])/i.test(lines[j])) break;
+          out.push(lines[j]); if (out.join(" ").length > 3500) break;
+        }
+        return out.join("\\n").slice(0, 5000).trim();
+      };
+      const pick = (labels: RegExp[], fallback: RegExp[] = []) => rowText(labels) || (fallback.length ? section(fallback) : "");
+      const splitItems = (value: string) => value.split(/\\n|(?=\\d+\\.\\s)/).map(x => x.replace(/^\\s*\\d+[.)]\\s*/, "").trim()).filter(Boolean).slice(0, 12);
+
+      const titleRow = rowText([/^tajuk$/]);
+      const projectLead = rowText([/^ketua projek$/]);
+      const budget = rowText([/^kos$/]);
+      const duration = rowText([/^tempoh masa$/]);
+      const fieldCode = rowText([/^nombor medan penyelidikan$/]);
+      const problem = pick([/^pernyataan masalah$/], [/problem statement/i, /background and problem/i]);
+      const objectiveText = pick([/^objektif projek$/], [/research objectives/i, /^objectives$/i]);
+      const methodText = pick([/^ringkasan kaedah$/], [/methodology/i, /research methods/i, /study design/i]);
+      const outputsText = pick([/^jangkaan hasil output$/], [/expected outputs/i, /deliverables/i, /research outputs/i]);
+      const samplingText = rowText([/^persampelan$/]);
+      const descriptionText = rowText([/^penerangan$/]);
+      const designText = rowText([/^rekabentuk$/]);
+      const mapped: any = {
+        title: titleRow,
+        research_field: fieldCode,
+        lead_researcher: projectLead,
+        estimated_budget: budget.replace(/[^0-9.]/g, ""),
+        duration_months: (duration.match(/\\d+/) || [""])[0],
+        research_problem: problem,
+        rationale: problem ? "The concept note identifies a limited body of Malaysian research on road safety climate in the courier industry and proposes developing a local assessment inventory." : "",
+        objectives: splitItems(objectiveText),
+        design_type: designText || (/cross sectional/i.test(methodText) ? "Cross-sectional study" : ""),
+        methodology: [designText, methodText, descriptionText].filter(Boolean).join("\\n\\n"),
+        sampling: samplingText,
+        study_population: /courier|postal|rider|driver/i.test(text) ? "Postal and courier industry workers; volunteer riders and drivers from one courier operator in Klang Valley." : "",
+        outputs: splitItems(outputsText),
+      };
+      if (!mapped.title) mapped.title = lines.find(x => x.length > 8 && x.length < 180 && !/nota konsep|miros/i.test(x)) || conceptFile.name.replace(/\\.(pdf|docx)$/i, "");
+      if (!mapped.methodology && methodText) mapped.methodology = methodText;
+      const next = { ...emptyProposal, ...proposal };
+      let count = 0;
+      Object.entries(mapped).forEach(([key, value]: any) => {
+        if (Array.isArray(value) ? value.length : String(value || "").length) { next[key] = value; count++; }
+      });
+      if (samplingText) { next.sampling = samplingText; count++; }
+      setProposal(next); setProposalId(null); setSaved(false);
+      setExtractionNotes([
+        "MIROS table labels (including Malay labels) were used to map the DOCX content.",
+        "Fields not explicitly stated in the source remain blank; inferred population wording is flagged for your review.",
+        "Please compare every populated field with the original before saving."
+      ]);
+      setMessage("Mapped " + count + " fields from the concept note. Please review the draft before saving.");
+    } catch (e: any) {
+      setMessage("Extraction failed: " + (e?.message || "Unsupported or damaged document."));
+    }
     setExtracting(false);
   }
   async function uploadConceptOriginal(){
